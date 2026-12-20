@@ -1,0 +1,7 @@
+native/src/
+native/build/
+**/bin/
+**/obj/
+OpenTaiko-src/
+*.user
+.DS_Store
