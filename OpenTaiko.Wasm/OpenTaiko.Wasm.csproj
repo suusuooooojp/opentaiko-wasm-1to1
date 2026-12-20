@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RuntimeIdentifier>browser-wasm</RuntimeIdentifier>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+
+    <!-- Keep interpreter on so NLua / KeraLua dynamic paths and reflection work 1:1 -->
+    <RunAOTCompilation>false</RunAOTCompilation>
+    <!-- Do not trim NLua / OpenTaiko reflection paths -->
+    <PublishTrimmed>false</PublishTrimmed>
+    <!-- Emscripten WebGL2 / GLES3 linker flags -->
+    <EmccExtraLDFlags>$(EmccExtraLDFlags) -sFULL_ES3=1 -sMAX_WEBGL_VERSION=2 -sMIN_WEBGL_VERSION=2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sSTACK_SIZE=8388608 -sEXPORTED_RUNTIME_METHODS=FS,cwrap,ccall -sERROR_ON_UNDEFINED_SYMBOLS=0</EmccExtraLDFlags>
+    <WasmBuildNative>true</WasmBuildNative>
+    <WasmEnableThreads>false</WasmEnableThreads>
+    <WasmAllowUndefinedSymbols>true</WasmAllowUndefinedSymbols>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\OpenTaiko-src\FDK\FDK.csproj" />
+    <ProjectReference Include="..\..\OpenTaiko-src\OpenTaiko\OpenTaiko.csproj" AdditionalProperties="BuildingAsLibrary=true" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="SkiaSharp.NativeAssets.WebAssembly" Version="2.88.8" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.WebAssembly" Version="7.3.0.2" />
+  </ItemGroup>
+
+  <!-- Native static libraries compiled with .NET 10's Emscripten 3.1.56 -->
+  <ItemGroup>
+    <NativeFileReference Include="..\native\lib\liblua54.a" />
+    <NativeFileReference Include="..\native\lib\liblmdb.a" />
+    <NativeFileReference Include="..\native\lib\libe_sqlite3.a" />
+    <NativeFileReference Include="..\native\webgl2_bridge.c" />
+  </ItemGroup>
+
+  <!-- Suppress desktop-only native assets copied as Content by OpenTaiko.csproj -->
+  <ItemGroup>
+    <Content Remove="..\..\OpenTaiko-src\OpenTaiko\Libs\**" />
+    <Content Remove="..\..\OpenTaiko-src\OpenTaiko\FFmpeg\**" />
+    <None Remove="..\..\OpenTaiko-src\OpenTaiko\Libs\**" />
+    <None Remove="..\..\OpenTaiko-src\OpenTaiko\FFmpeg\**" />
+  </ItemGroup>
+</Project>

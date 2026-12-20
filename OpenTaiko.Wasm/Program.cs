@@ -1,0 +1,255 @@
+using System.Globalization;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.JavaScript;
+using System.Text;
+using FDK;
+using Silk.NET.OpenGLES;
+using SkiaSharp;
+
+namespace OpenTaiko.Wasm;
+
+public static partial class Program {
+	private static WasmGLContext? _glContext;
+	private static global::OpenTaiko.OpenTaiko? _game;
+	private static CInputKeyboard_Wasm? _input;
+	private static int _canvasW = 1280;
+	private static int _canvasH = 720;
+	private static uint _fbo, _fboTex, _fboDepth;
+	private static int _fboW, _fboH;
+	private static bool _initialized;
+	private static bool _initFailed;
+	private static double _lastTimeMs;
+	private static int _frameCount;
+
+	public static void Main(string[] args) {
+		CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
+		CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+		Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+
+		RegisterNativeResolvers();
+
+		Console.WriteLine("[OpenTaiko.Wasm] .NET 10 browser-wasm runtime booted.");
+		Console.WriteLine($"[OpenTaiko.Wasm] Runtime: {RuntimeInformation.FrameworkDescription}, OS: {RuntimeInformation.OSDescription}, Arch: {RuntimeInformation.ProcessArchitecture}");
+	}
+
+	private static void RegisterNativeResolvers() {
+		nint mainHandle = NativeLibrary.GetMainProgramHandle();
+		DllImportResolver staticResolver = (libraryName, assembly, searchPath) => {
+			string lower = libraryName.ToLowerInvariant();
+			if (lower.Contains("lua54") || lower.Contains("lua5.4") || lower == "lua")
+				return mainHandle;
+			if (lower.Contains("lmdb"))
+				return mainHandle;
+			if (lower.Contains("e_sqlite3") || lower.Contains("sqlite3"))
+				return mainHandle;
+			if (lower.Contains("libegl") || lower.Contains("egl"))
+				return mainHandle;
+			return IntPtr.Zero;
+		};
+
+		TryRegisterResolver(typeof(KeraLua.Lua).Assembly, staticResolver);
+		TryRegisterResolver(typeof(LightningDB.Native.Lmdb).Assembly, staticResolver);
+		TryRegisterResolver(typeof(SQLitePCL.raw).Assembly, staticResolver);
+		TryRegisterResolver(typeof(Program).Assembly, staticResolver);
+		TryRegisterResolver(typeof(global::OpenTaiko.OpenTaiko).Assembly, staticResolver);
+		TryRegisterResolver(typeof(FDK.Game).Assembly, staticResolver);
+	}
+
+	private static void TryRegisterResolver(Assembly asm, DllImportResolver resolver) {
+		try {
+			NativeLibrary.SetDllImportResolver(asm, resolver);
+		} catch (InvalidOperationException) {
+			// Resolver already registered for this assembly.
+		}
+	}
+
+	[JSExport]
+	public static string VerifyNativeDeps() {
+		var results = new List<string>();
+
+		// 1. Lua 5.4
+		try {
+			using var lua = new KeraLua.Lua();
+			lua.DoString("return _VERSION");
+			string? ver = lua.ToString(-1);
+			results.Add($"lua54=OK({ver})");
+		} catch (Exception ex) {
+			results.Add($"lua54=ERR({ex.GetType().Name}:{ex.Message})");
+		}
+
+		// 2. LMDB
+		try {
+			string ver = LightningDB.Native.Lmdb.mdb_version(out int maj, out int min, out int pat);
+			results.Add($"lmdb=OK({maj}.{min}.{pat})");
+		} catch (Exception ex) {
+			results.Add($"lmdb=ERR({ex.GetType().Name}:{ex.Message})");
+		}
+
+		// 3. e_sqlite3
+		try {
+			SQLitePCL.raw.SetProvider(new SQLitePCL.SQLite3Provider_e_sqlite3());
+			int rc = SQLitePCL.raw.sqlite3_libversion_number();
+			results.Add($"e_sqlite3=OK({rc})");
+		} catch (Exception ex) {
+			results.Add($"e_sqlite3=ERR({ex.GetType().Name}:{ex.Message})");
+		}
+
+		// 4. SkiaSharp 2.88.8
+		try {
+			using var bmp = new SKBitmap(4, 4);
+			results.Add($"SkiaSharp=OK({bmp.Width}x{bmp.Height})");
+		} catch (Exception ex) {
+			results.Add($"SkiaSharp=ERR({ex.GetType().Name}:{ex.Message})");
+		}
+
+		// 5. HarfBuzzSharp 7.3.0.2
+		try {
+			using var buf = new HarfBuzzSharp.Buffer();
+			buf.AddUtf8("太鼓");
+			results.Add($"HarfBuzzSharp=OK(len={buf.Length})");
+		} catch (Exception ex) {
+			results.Add($"HarfBuzzSharp=ERR({ex.GetType().Name}:{ex.Message})");
+		}
+
+		string summary = string.Join(" | ", results);
+		Console.WriteLine($"[OpenTaiko.Wasm] NativeDeps: {summary}");
+		return summary;
+	}
+
+	[JSExport]
+	public static string InitEngine(int width, int height, string dataRoot) {
+		if (_initialized) return "ALREADY_INITIALIZED";
+		try {
+			_canvasW = Math.Max(1, width);
+			_canvasH = Math.Max(1, height);
+
+			Directory.CreateDirectory(dataRoot);
+			Directory.CreateDirectory(Path.Combine(dataRoot, "Songs"));
+			Directory.CreateDirectory(Path.Combine(dataRoot, "System"));
+			Directory.CreateDirectory(Path.Combine(dataRoot, "Global"));
+			Directory.CreateDirectory(Path.Combine(dataRoot, "Lang"));
+			Directory.CreateDirectory(Path.Combine(dataRoot, "Databases"));
+			Directory.CreateDirectory(Path.Combine(dataRoot, ".init"));
+			Directory.SetCurrentDirectory(dataRoot);
+
+			// Hook Web Audio API sound device before OpenTaiko initializes SoundManager.
+			SoundManager.BrowserSoundDeviceFactory = () => new CSoundDeviceWebAudio();
+
+			// Hook keyboard input before InitWithExternalContext.
+			_input = new CInputKeyboard_Wasm();
+			global::OpenTaiko.OpenTaiko.ExternalInputDevices = new List<IInputDevice> { _input };
+
+			// Create WebGL2 context.
+			_glContext = new WasmGLContext("#canvas");
+			_glContext.MakeCurrent();
+
+			FDK.Game.HostExitRequested = () => {
+				Console.WriteLine("[OpenTaiko.Wasm] Game requested exit.");
+			};
+
+			_game = new global::OpenTaiko.OpenTaiko();
+			_game.InitWithExternalContext(_glContext, _canvasW, _canvasH);
+
+			_initialized = true;
+			Console.WriteLine($"[OpenTaiko.Wasm] OpenTaiko InitWithExternalContext complete ({_canvasW}x{_canvasH}).");
+			return "OK";
+		} catch (Exception ex) {
+			_initFailed = true;
+			Console.Error.WriteLine($"[OpenTaiko.Wasm] InitEngine failed: {ex}");
+			return $"ERR:{ex.GetType().Name}:{ex.Message}";
+		}
+	}
+
+	[JSExport]
+	public static void RenderFrame(double nowMs) {
+		if (!_initialized || _initFailed || _game == null || _glContext == null) return;
+		if (_glContext.IsContextLost()) return;
+
+		double delta = _lastTimeMs > 0 ? Math.Clamp((nowMs - _lastTimeMs) / 1000.0, 0.0001, 0.1) : (1.0 / 60.0);
+		_lastTimeMs = nowMs;
+
+		try {
+			_input?.FlushQueuedKeys();
+
+			int lw = Math.Max(1, FDK.GameWindowSize.Width);
+			int lh = Math.Max(1, FDK.GameWindowSize.Height);
+			EnsureRenderTarget(lw, lh);
+
+			_game.HostRenderTargetFbo = _fbo;
+			_game.RenderHostedFrame(delta);
+
+			// Aspect-fit blit of logical-resolution render target to default WebGL2 canvas framebuffer.
+			var gl = FDK.Game.Gl;
+			gl.BindFramebuffer(GLEnum.ReadFramebuffer, _fbo);
+			gl.BindFramebuffer(GLEnum.DrawFramebuffer, 0);
+			gl.Viewport(0, 0, (uint)_canvasW, (uint)_canvasH);
+			gl.ClearColor(0f, 0f, 0f, 1f);
+			gl.Clear(ClearBufferMask.ColorBufferBit);
+
+			double scale = Math.Min((double)_canvasW / _fboW, (double)_canvasH / _fboH);
+			int dw = (int)(_fboW * scale), dh = (int)(_fboH * scale);
+			int dx = (_canvasW - dw) / 2, dy = (_canvasH - dh) / 2;
+			gl.BlitFramebuffer(0, 0, _fboW, _fboH, dx, dy, dx + dw, dy + dh,
+				ClearBufferMask.ColorBufferBit, BlitFramebufferFilter.Linear);
+
+			_frameCount++;
+			if (_frameCount == 1 || _frameCount == 60) {
+				Console.WriteLine($"[OpenTaiko.Wasm] Rendered frame #{_frameCount} (stage={global::OpenTaiko.OpenTaiko.rCurrentStage?.eStageID})");
+			}
+		} catch (Exception ex) {
+			_initFailed = true;
+			Console.Error.WriteLine($"[OpenTaiko.Wasm] RenderFrame failed at frame #{_frameCount}: {ex}");
+		}
+	}
+
+	[JSExport]
+	public static void Resize(int width, int height) {
+		_canvasW = Math.Max(1, width);
+		_canvasH = Math.Max(1, height);
+		_game?.ResizeViewport(_canvasW, _canvasH);
+	}
+
+	[JSExport]
+	public static void OnKeyEvent(string code, bool down) {
+		if (down) {
+			try { CSoundDeviceWebAudio.ResumeAudioContext(); } catch { }
+		}
+		_input?.OnKeyEvent(code, down);
+	}
+
+	[JSExport]
+	public static int GetFrameCount() => _frameCount;
+
+	[JSExport]
+	public static string GetCurrentStage() =>
+		global::OpenTaiko.OpenTaiko.rCurrentStage?.eStageID.ToString() ?? "None";
+
+	private static void EnsureRenderTarget(int w, int h) {
+		if (_fbo != 0 && _fboW == w && _fboH == h) return;
+		var gl = FDK.Game.Gl;
+		if (_fbo != 0) {
+			gl.DeleteFramebuffer(_fbo);
+			gl.DeleteTexture(_fboTex);
+			gl.DeleteRenderbuffer(_fboDepth);
+		}
+		_fboTex = gl.GenTexture();
+		gl.BindTexture(TextureTarget.Texture2D, _fboTex);
+		unsafe {
+			gl.TexImage2D(TextureTarget.Texture2D, 0, (int)InternalFormat.Rgba8, (uint)w, (uint)h, 0, PixelFormat.Rgba, PixelType.UnsignedByte, null);
+		}
+		gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMinFilter, (int)TextureMinFilter.Linear);
+		gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureMagFilter, (int)TextureMagFilter.Linear);
+
+		_fboDepth = gl.GenRenderbuffer();
+		gl.BindRenderbuffer(RenderbufferTarget.Renderbuffer, _fboDepth);
+		gl.RenderbufferStorage(RenderbufferTarget.Renderbuffer, InternalFormat.Depth24Stencil8, (uint)w, (uint)h);
+
+		_fbo = gl.GenFramebuffer();
+		gl.BindFramebuffer(FramebufferTarget.Framebuffer, _fbo);
+		gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0, TextureTarget.Texture2D, _fboTex, 0);
+		gl.FramebufferRenderbuffer(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthStencilAttachment, RenderbufferTarget.Renderbuffer, _fboDepth);
+		_fboW = w;
+		_fboH = h;
+	}
+}
