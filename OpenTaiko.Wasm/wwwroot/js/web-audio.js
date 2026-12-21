@@ -90,53 +90,106 @@ globalThis.opentaikoAudio = {
       this.buffers.set(key, buf);
       this.pending.delete(key);
       this.stats.decoded++;
+      // Auto-start any voices queued while this key was decoding
+      for (const [vid, v] of Array.from(this.voices.entries())) {
+        if (v.key === key && v.isPending && !v.stopped) {
+          this._startVoiceSource(vid, v, buf);
+        }
+      }
       return buf;
     }).catch(() => {
       this.pending.delete(key);
       this.stats.failed++;
+      for (const [vid, v] of Array.from(this.voices.entries())) {
+        if (v.key === key && v.isPending) {
+          this.voices.delete(vid);
+        }
+      }
       return null;
     });
     this.pending.set(key, p);
   },
 
-  playSound(key, volume = 1.0, loop = false, startOffsetSec = 0.0, rate = 1.0, pan = 0.0) {
-    if (!this.ctx || !this.masterGain) return -1;
-    const buf = this.buffers.get(key);
-    if (!buf) return -1;
-    this.resume();
-    const voiceId = this.nextVoiceId++;
+  _startVoiceSource(voiceId, v, buf) {
+    if (!this.ctx || !this.masterGain || v.stopped) return;
+    const elapsedSec = v.pendingSince != null ? Math.max(0, this.ctx.currentTime - v.pendingSince) : 0;
+    const desiredOffset = v.offsetSec + (v.paused ? 0 : elapsedSec * v.rate);
+    const safeOffset = v.loop
+      ? (buf.duration > 0 ? (desiredOffset % buf.duration) : 0)
+      : Math.max(0, Math.min(Math.max(0, buf.duration - 0.001), desiredOffset));
+    v.offsetSec = safeOffset;
+    v.isPending = false;
+    v.pendingSince = null;
+    if (v.paused) return;
+
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
-    src.loop = !!loop;
-    src.playbackRate.value = Math.max(0.25, Math.min(4.0, rate || 1.0));
+    src.loop = v.loop;
+    src.playbackRate.value = v.rate;
     const gainNode = this.ctx.createGain();
-    gainNode.gain.value = Math.max(0, Math.min(2, volume));
+    gainNode.gain.value = v.volume;
     src.connect(gainNode);
     let panner = null;
     if (typeof this.ctx.createStereoPanner === 'function') {
       panner = this.ctx.createStereoPanner();
-      panner.pan.value = Math.max(-1, Math.min(1, pan || 0));
+      panner.pan.value = v.pan;
       gainNode.connect(panner);
       panner.connect(this.masterGain);
     } else {
       gainNode.connect(this.masterGain);
     }
-    const safeOffset = Math.max(0, Math.min(buf.duration - 0.001, startOffsetSec || 0));
-    const voice = { key, src, gain: gainNode, panner, startedAt: this.ctx.currentTime, offsetSec: safeOffset, loop: !!loop, rate: src.playbackRate.value, paused: false, volume: gainNode.gain.value };
-    this.voices.set(voiceId, voice);
-    src.onended = () => { const cur = this.voices.get(voiceId); if (cur && cur.src === src && !cur.paused) this.voices.delete(voiceId); };
+    v.src = src;
+    v.gain = gainNode;
+    v.panner = panner;
+    v.startedAt = this.ctx.currentTime;
+    src.onended = () => {
+      const cur = this.voices.get(voiceId);
+      if (cur && cur.src === src && !cur.paused) this.voices.delete(voiceId);
+    };
     src.start(0, safeOffset);
     this.stats.played++;
+  },
+
+  playSound(key, volume = 1.0, loop = false, startOffsetSec = 0.0, rate = 1.0, pan = 0.0) {
+    if (!this.ctx || !this.masterGain) return -1;
+    const buf = this.buffers.get(key);
+    const isPending = !buf && this.pending.has(key);
+    if (!buf && !isPending) return -1;
+    this.resume();
+    const voiceId = this.nextVoiceId++;
+    const voice = {
+      key,
+      src: null,
+      gain: null,
+      panner: null,
+      startedAt: this.ctx.currentTime,
+      offsetSec: Math.max(0, startOffsetSec || 0),
+      loop: !!loop,
+      rate: Math.max(0.25, Math.min(4.0, rate || 1.0)),
+      paused: false,
+      volume: Math.max(0, Math.min(2, volume)),
+      pan: Math.max(-1, Math.min(1, pan || 0)),
+      isPending,
+      pendingSince: isPending ? this.ctx.currentTime : null,
+      stopped: false,
+    };
+    this.voices.set(voiceId, voice);
+    if (buf) {
+      this._startVoiceSource(voiceId, voice, buf);
+    }
     return voiceId;
   },
 
   stopVoice(voiceId) {
     const v = this.voices.get(voiceId);
     if (!v) return;
+    v.stopped = true;
     this.voices.delete(voiceId);
-    try { v.src.onended = null; v.src.stop(); v.src.disconnect(); } catch {}
-    try { v.gain.disconnect(); } catch {}
-    try { if (v.panner) v.panner.disconnect(); } catch {}
+    if (v.src) {
+      try { v.src.onended = null; v.src.stop(); v.src.disconnect(); } catch {}
+    }
+    if (v.gain) { try { v.gain.disconnect(); } catch {} }
+    if (v.panner) { try { v.panner.disconnect(); } catch {} }
   },
 
   pauseVoice(voiceId) {
@@ -144,12 +197,20 @@ globalThis.opentaikoAudio = {
     if (!v || v.paused || !this.ctx) return;
     v.offsetSec = this.getVoicePositionSec(voiceId);
     v.paused = true;
-    try { v.src.onended = null; v.src.stop(); v.src.disconnect(); } catch {}
+    if (v.src) {
+      try { v.src.onended = null; v.src.stop(); v.src.disconnect(); } catch {}
+      v.src = null;
+    }
   },
 
   resumeVoice(voiceId) {
     const v = this.voices.get(voiceId);
     if (!v || !v.paused || !this.ctx || !this.masterGain) return;
+    v.paused = false;
+    if (v.isPending) {
+      v.pendingSince = this.ctx.currentTime;
+      return;
+    }
     const buf = this.buffers.get(v.key);
     if (!buf) return;
     const src = this.ctx.createBufferSource();
@@ -160,7 +221,6 @@ globalThis.opentaikoAudio = {
     const safeOffset = v.loop ? (v.offsetSec % buf.duration) : Math.max(0, Math.min(buf.duration - 0.001, v.offsetSec));
     v.src = src;
     v.startedAt = this.ctx.currentTime;
-    v.paused = false;
     src.onended = () => { const cur = this.voices.get(voiceId); if (cur && cur.src === src && !cur.paused) this.voices.delete(voiceId); };
     src.start(0, safeOffset);
   },
@@ -169,19 +229,24 @@ globalThis.opentaikoAudio = {
     const v = this.voices.get(voiceId);
     if (!v) return;
     v.volume = Math.max(0, Math.min(2, volume));
-    v.gain.gain.value = v.volume;
+    if (v.gain) v.gain.gain.value = v.volume;
   },
 
   setVoicePan(voiceId, pan) {
     const v = this.voices.get(voiceId);
-    if (!v || !v.panner) return;
-    v.panner.pan.value = Math.max(-1, Math.min(1, pan || 0));
+    if (!v) return;
+    v.pan = Math.max(-1, Math.min(1, pan || 0));
+    if (v.panner) v.panner.pan.value = v.pan;
   },
 
   getVoicePositionSec(voiceId) {
     const v = this.voices.get(voiceId);
     if (!v || !this.ctx) return 0;
     if (v.paused) return v.offsetSec;
+    if (v.isPending) {
+      const elapsed = v.pendingSince != null ? Math.max(0, this.ctx.currentTime - v.pendingSince) : 0;
+      return Math.max(0, v.offsetSec + elapsed * v.rate);
+    }
     const buf = this.buffers.get(v.key);
     let pos = v.offsetSec + (this.ctx.currentTime - v.startedAt) * v.rate;
     if (buf && buf.duration > 0) {
@@ -197,7 +262,7 @@ globalThis.opentaikoAudio = {
 
   isVoicePlaying(voiceId) {
     const v = this.voices.get(voiceId);
-    return !!v && !v.paused;
+    return !!v && !v.paused && !v.stopped;
   },
 
   disposeSound(key) {
