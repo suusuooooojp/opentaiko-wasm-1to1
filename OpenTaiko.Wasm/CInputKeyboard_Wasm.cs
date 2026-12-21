@@ -40,7 +40,7 @@ public sealed class CInputKeyboard_Wasm : CInputButtonsBase {
 	public void ReleaseAllKeys() {
 		while (_queued.TryDequeue(out _)) { }
 		for (int i = 0; i < this.ButtonStates.Length; i++) {
-			if (this.ButtonStates[i].IsPressed)
+			if (this.ButtonStates[i].isPressed != 0)
 				base.ButtonUp(i);
 		}
 	}

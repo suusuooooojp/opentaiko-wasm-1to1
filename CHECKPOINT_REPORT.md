@@ -149,3 +149,26 @@
   5. **Checkpoint 23 (Web Audio & Resource Stability)**:
      - `OpenTaiko.Wasm/wwwroot/js/web-audio.js`: `StereoPannerNode` 対応、非ループ再生時の `getVoicePositionSec` クランプ（`[0, duration]`）、`getTimingDiagnostics()`、`disposeByPrefix()` を追加。
      - Node モック単体テスト: `WEB_AUDIO_UNIT_TEST_OK`。
+
+## Checkpoint 24 — `.NET 10.0.405` 再ビルド & 実機 Chromium 再検証（CP18–23 動作確認）
+- **環境復旧**:
+  - 永続領域 `/workspace/dotnet` に **`.NET 10.0.405` + `wasm-tools`（Emscripten `3.1.56`）** を再インストール。
+  - 上流 `0auBSQ/OpenTaiko` (`0291c8ed3617750fc1e6da79c18f6e8a3a56c31b`) の `Songs/`（47ファイル）をテスト用 `/tmp/ot-data` へ取得し、`fs-manifest.json`（884 dirs, 4,388 files, 605.5 MB）を生成。
+- **発見・修正したビルド/ランタイム不具合**:
+  1. `OpenTaiko.Wasm/CInputKeyboard_Wasm.cs(43,29)`: `this.ButtonStates[i].IsPressed` → **`this.ButtonStates[i].isPressed != 0`**（CS1061 コンパイルエラー修正）。
+  2. `OpenTaiko.Wasm/wwwroot/index.html`: `<link rel="icon" href="data:," />` を追加し、Chromium での `/favicon.ico` 404 コンソールエラーを解消。
+- **ビルド結果**:
+  - `dotnet publish OpenTaiko.Wasm/OpenTaiko.Wasm.csproj -c Release -m:1 --no-restore`: **`PUBLISH_RC=0`**（エラー 0）。
+- **実機 Chromium 検証（Playwright + Headless Chrome + SwiftShader WebGL2）**:
+  - **CP18–23 回帰テスト (`test_cp18_24.mjs`, `TEST_RC=0`)**:
+    - `InitEngine: OK`, `lua54=OK`, `NLua=OK`, `lmdb=OK`, `e_sqlite3=OK`, `SkiaSharp=OK`, `HarfBuzzSharp=OK`
+    - `frame=3013`, `stage=CUSTOM` (`docs/screenshots/30_cp18_volume_screen.png`)
+    - Web Audio: `state=running`, `sampleRate=44100`, `decoded=136`, `played=44`, **`failed=0`**, `baseLatencyMs=10`, `outputLatencyMs=32`
+    - Diagnostics API 公開確認: `getTimingDiagnostics()`, `getPersistenceStats()`, `getConnectedGamepads()`, `getMemoryStats()`, `flushPersistence()`
+    - メモリ計測: `wasmHeapBytes=386662400`, `jsHeapUsedMB=555.97`
+    - `e.repeat` ガード・実キーボード入力 (`KeyF`)・マルチタッチゾーンタップ実行確認
+    - **`webglErrors=0`**, **`nre=0`**, **`pageErrors=0`**, **`audioFailed=0`**
+  - **E2E + favicon 404 解消 + 永続化復元テスト (`test_full_e2e.mjs`, `E2E_RC=0`)**:
+    - **`webglErrors=0`**, **`nre=0`**, **`pageErrors=0`**, **`audioFailed=0`**, **`http404=0`**, **`consoleErrors=[]`**
+    - 永続化確認: リロード前に `savesSaves=2`（`IndexedDB` 保存）、リロード後に **`[persist] Restored Saves.db3 (122880 bytes) from IndexedDB`** / **`savesRestored=true`** を実機確認。
+
