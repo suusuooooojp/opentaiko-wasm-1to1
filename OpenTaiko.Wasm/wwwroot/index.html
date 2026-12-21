@@ -2,28 +2,186 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>OpenTaiko WebAssembly</title>
   <link rel="icon" href="data:," />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { width: 100%; height: 100%; background: #0b0b10; color: #f2f2f7; font-family: system-ui, sans-serif; overflow: hidden; }
-    #wrap { display: flex; flex-direction: column; width: 100%; height: 100%; }
-    #hud { padding: 6px 12px; font-size: 12px; background: rgba(0,0,0,0.75); border-bottom: 1px solid #262634; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
-    #canvas-host { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; background: #000; overflow: hidden; }
-    canvas { width: 100%; height: 100%; max-width: 100%; max-height: 100%; object-fit: contain; display: block; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      background: #000;
+      color: #d8d8d8;
+      font-family: system-ui, sans-serif;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+    #wrap {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+      height: 100dvh;
+      background: #000;
+    }
+    #hud { display: none !important; }
+    #canvas-host {
+      position: relative;
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #000;
+      overflow: hidden;
+      width: 100%;
+      height: 100%;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      display: block;
+      outline: none;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    /* PC-style monospace boot log overlay */
     #loading-overlay {
-      position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-      background: radial-gradient(circle at center, rgba(28,18,22,0.92), rgba(8,8,12,0.98));
-      z-index: 10; transition: opacity 0.35s ease; padding: 24px; text-align: center;
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      align-items: flex-start;
+      background: #000;
+      color: #cfcfcf;
+      font-family: 'Consolas', 'Courier New', 'Menlo', monospace;
+      font-size: 13px;
+      line-height: 1.5;
+      z-index: 10;
+      transition: opacity 0.25s ease;
+      padding: max(18px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
+      text-align: left;
+      overflow: hidden;
     }
     #loading-overlay.hidden { opacity: 0; pointer-events: none; }
-    #loading-title { font-size: 22px; font-weight: 700; letter-spacing: 0.04em; margin-bottom: 8px; color: #fff; }
-    #loading-phase { font-size: 14px; color: #ffd479; margin-bottom: 14px; min-height: 20px; }
-    #loading-bar { width: min(460px, 85vw); height: 14px; background: rgba(255,255,255,0.12); border-radius: 999px; overflow: hidden; border: 1px solid rgba(255,255,255,0.2); }
-    #loading-bar-fill { width: 0%; height: 100%; background: linear-gradient(90deg, #ff5f57, #ffbd2e, #5ef29d); transition: width 0.12s linear; }
-    #loading-detail { margin-top: 10px; font-size: 13px; color: #e2e2ea; font-variant-numeric: tabular-nums; }
-    #loading-file { margin-top: 6px; font-size: 11px; color: #8c8ca0; max-width: min(560px, 90vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #boot-log {
+      width: 100%;
+      flex: 1;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+      color: #cfcfcf;
+      font-family: inherit;
+      font-size: 13px;
+      line-height: 1.55;
+      padding-bottom: 12px;
+    }
+    #boot-log .log-ok { color: #e8e8e8; }
+    #boot-log .log-dim { color: #8a8a8a; }
+    #boot-log .log-warn { color: #f0c674; }
+    #boot-log .log-err { color: #ff6b6b; }
+    #boot-progress-line {
+      width: 100%;
+      border-top: 1px solid #222;
+      padding-top: 8px;
+      font-family: inherit;
+      font-size: 13px;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Skin Upload Modal */
+    #skin-upload-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(0, 0, 0, 0.82);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    #skin-upload-modal.open { display: flex; }
+    #skin-upload-dialog {
+      width: min(520px, 94vw);
+      background: #141418;
+      border: 1px solid #3a3a46;
+      border-radius: 10px;
+      padding: 22px;
+      color: #f2f2f7;
+      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.65);
+    }
+    #skin-upload-dialog h2 {
+      font-size: 18px;
+      font-weight: 700;
+      margin-bottom: 8px;
+    }
+    #skin-upload-dialog p {
+      font-size: 13px;
+      color: #b8b8c6;
+      line-height: 1.5;
+      margin-bottom: 14px;
+    }
+    #skin-upload-dialog code {
+      background: #23232c;
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-family: 'Consolas', monospace;
+      color: #ffd479;
+    }
+    #skin-upload-input {
+      display: block;
+      width: 100%;
+      margin-bottom: 12px;
+      padding: 10px;
+      border: 1px dashed #4f4f60;
+      border-radius: 6px;
+      background: #1b1b22;
+      color: #e6e6f0;
+      font-size: 13px;
+    }
+    #skin-upload-status {
+      min-height: 20px;
+      font-size: 12px;
+      font-family: 'Consolas', monospace;
+      color: #9ecbff;
+      margin-bottom: 14px;
+      white-space: pre-wrap;
+    }
+    #skin-upload-status.err { color: #ff6b6b; }
+    #skin-upload-status.ok { color: #5ef29d; }
+    #skin-upload-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+    #skin-upload-actions button {
+      padding: 8px 16px;
+      border-radius: 6px;
+      border: 1px solid #3c3c4a;
+      background: #262630;
+      color: #fff;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    #skin-upload-actions button.primary {
+      background: #2e7d32;
+      border-color: #3a9c40;
+    }
+    #skin-upload-actions button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
     .ok { color: #5ef29d; }
     .err { color: #ff6b6b; }
   </style>
@@ -38,15 +196,26 @@
     </div>
     <div id="canvas-host">
       <div id="loading-overlay">
-        <div id="loading-title">OpenTaiko WebAssembly</div>
-        <div id="loading-phase">Booting .NET 10 runtime...</div>
-        <div id="loading-bar"><div id="loading-bar-fill"></div></div>
-        <div id="loading-detail">0%</div>
-        <div id="loading-file"></div>
+        <div id="boot-log"></div>
+        <div id="boot-progress-line">Booting...</div>
       </div>
       <canvas id="canvas" width="1280" height="720" tabindex="0"></canvas>
     </div>
   </div>
+
+  <div id="skin-upload-modal" role="dialog" aria-modal="true" aria-labelledby="skin-upload-title">
+    <div id="skin-upload-dialog">
+      <h2 id="skin-upload-title">Upload Custom Skin</h2>
+      <p>Select a skin folder containing <code>SkinConfig.ini</code>. All files will be imported into <code>System/&lt;SkinName&gt;/</code> in browser memory and registered in the theme selector.</p>
+      <input id="skin-upload-input" type="file" webkitdirectory directory multiple />
+      <div id="skin-upload-status"></div>
+      <div id="skin-upload-actions">
+        <button type="button" id="skin-upload-cancel">Cancel</button>
+        <button type="button" id="skin-upload-confirm" class="primary" disabled>Import Skin</button>
+      </div>
+    </div>
+  </div>
+
   <script src="./js/web-audio.js"></script>
   <script type="module" src="./main.js"></script>
 </body>

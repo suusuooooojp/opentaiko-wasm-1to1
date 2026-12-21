@@ -6,30 +6,81 @@ const statsEl = document.getElementById('stats');
 const canvas = document.getElementById('canvas');
 
 const loadingOverlay = document.getElementById('loading-overlay');
-const loadingPhaseEl = document.getElementById('loading-phase');
-const loadingBarFillEl = document.getElementById('loading-bar-fill');
-const loadingDetailEl = document.getElementById('loading-detail');
-const loadingFileEl = document.getElementById('loading-file');
+const bootLogEl = document.getElementById('boot-log');
+const bootProgressLineEl = document.getElementById('boot-progress-line');
+
+// Skin upload modal elements
+const skinModal = document.getElementById('skin-upload-modal');
+const skinInput = document.getElementById('skin-upload-input');
+const skinStatusEl = document.getElementById('skin-upload-status');
+const skinCancelBtn = document.getElementById('skin-upload-cancel');
+const skinConfirmBtn = document.getElementById('skin-upload-confirm');
 
 function setStatus(text, cls = '') {
-  statusEl.textContent = text;
-  statusEl.className = cls;
+  if (statusEl) {
+    statusEl.textContent = text;
+    statusEl.className = cls;
+  }
+}
+
+function appendBootLog(text, cls = '') {
+  if (!bootLogEl) return;
+  const line = document.createElement('div');
+  if (cls) line.className = cls;
+  line.textContent = text;
+  bootLogEl.appendChild(line);
+  bootLogEl.scrollTop = bootLogEl.scrollHeight;
 }
 
 function setLoadingProgress(phase, pct, detail = '', file = '') {
-  if (loadingPhaseEl && phase) loadingPhaseEl.textContent = phase;
-  if (loadingBarFillEl && typeof pct === 'number') {
-    const clamped = Math.max(0, Math.min(100, pct));
-    loadingBarFillEl.style.width = `${clamped.toFixed(1)}%`;
-  }
-  if (loadingDetailEl) loadingDetailEl.textContent = detail;
-  if (loadingFileEl) loadingFileEl.textContent = file;
+  if (!bootProgressLineEl) return;
+  const p = typeof pct === 'number' ? Math.max(0, Math.min(100, pct)) : null;
+  const parts = [];
+  if (p !== null) parts.push(`[${p.toFixed(0).padStart(3, ' ')}%]`);
+  if (phase) parts.push(phase);
+  if (detail) parts.push(detail);
+  if (file) parts.push(file);
+  bootProgressLineEl.textContent = parts.join('  ');
 }
 
 function hideLoadingOverlay() {
   if (loadingOverlay && !loadingOverlay.classList.contains('hidden')) {
     loadingOverlay.classList.add('hidden');
   }
+}
+
+/**
+ * Computes the actual 16:9 rendered game rectangle inside the canvas CSS box,
+ * excluding any letterbox (top/bottom) or pillarbox (left/right) black bars.
+ */
+function getRenderedGameRect() {
+  const rect = canvas.getBoundingClientRect();
+  const boxW = rect.width || 0;
+  const boxH = rect.height || 0;
+  if (boxW <= 0 || boxH <= 0) {
+    return { left: rect.left, top: rect.top, width: boxW, height: boxH };
+  }
+  const targetAspect = 16 / 9;
+  const boxAspect = boxW / boxH;
+  let width = boxW;
+  let height = boxH;
+  let offsetX = 0;
+  let offsetY = 0;
+  if (boxAspect > targetAspect) {
+    // Pillarbox: black bars on left and right
+    width = boxH * targetAspect;
+    offsetX = (boxW - width) * 0.5;
+  } else if (boxAspect < targetAspect) {
+    // Letterbox: black bars on top and bottom
+    height = boxW / targetAspect;
+    offsetY = (boxH - height) * 0.5;
+  }
+  return {
+    left: rect.left + offsetX,
+    top: rect.top + offsetY,
+    width,
+    height,
+  };
 }
 
 const CHART_META_EXTS = ['.tja', '.def', '.osu', '.bms', '.dtx', '.ini', '.json', '.png', '.jpg', '.jpeg', '.txt'];
@@ -56,7 +107,26 @@ function isBootCritical(relPath) {
     if (sub.startsWith('Graphics/5_Game/')) {
       const gsub = sub.slice('Graphics/5_Game/'.length);
       if (!gsub.includes('/')) return true;
-      for (const d of ['4_CourseSymbol/', '6_Taiko/', '7_Gauge/', '8_Footer/', '10_Effects/', '11_Balloon/', '12_Lane/', '17_DanC/', '21_ModIcons/', 'Judges Skin/', 'Notes Skin (Taiko)/']) {
+      for (const d of [
+        '3_Mob/',
+        '4_CourseSymbol/',
+        '6_Taiko/',
+        '7_Gauge/',
+        '8_Footer/',
+        '10_Effects/',
+        '11_Balloon/',
+        '12_Lane/',
+        '13_GENRE/',
+        '14_GameMode/',
+        '17_DanC/',
+        '19_Training/',
+        '20_Tower/',
+        '21_ModIcons/',
+        '22_AIBattle/',
+        'Judges Skin/',
+        'Notes Skin (Taiko)/',
+        'Notes Skin (Bongo)/',
+      ]) {
         if (gsub.startsWith(d)) return true;
       }
     }
@@ -154,22 +224,32 @@ function createAssetStreamer(FS, dataRoot, manifest) {
       return loadBatch(subset, concurrency, `prefix:${prefix}`);
     },
     startBackgroundStreaming: () => {
-      const tier2 = allFiles.filter(([p]) => {
-        if (loadedSet.has(p)) return false;
-        if (p.startsWith('Songs/')) return true;
-        if (p.startsWith('System/Open-World Memories/Graphics/3_SongSelect/')) return true;
-        if (p.startsWith('System/Open-World Memories/Graphics/5_Game/')) return true;
-        if (p.startsWith('System/Open-World Memories/Fonts/ResourceHanRoundedCN-')) return true;
-        if (p.startsWith('System/Open-World Memories/Modules/ROActivities/results_regular/')) return true;
-        if (p.startsWith('System/Open-World Memories/Modules/ROActivities/results_dan/')) return true;
-        if (p.startsWith('System/Open-World Memories/Modules/Stages/pagoda/')) return true;
-        if (p.startsWith('System/Open-World Memories/Modules/Stages/secret_vault_rw/')) return true;
-        if (p.startsWith('System/Open-World Memories/Modules/Stages/coin_shop/')) return true;
-        return false;
-      });
+      // Prioritize gameplay visuals & audio first so 5_Game renders completely right away
+      const priorityGame = [];
+      const rest = [];
+      for (const entry of allFiles) {
+        const p = entry[0];
+        if (loadedSet.has(p)) continue;
+        if (p.startsWith('System/Open-World Memories/Graphics/5_Game/')) {
+          priorityGame.push(entry);
+        } else if (
+          p.startsWith('Songs/') ||
+          p.startsWith('Global/HitSounds/') ||
+          p.startsWith('System/Open-World Memories/Graphics/3_SongSelect/') ||
+          p.startsWith('System/Open-World Memories/Fonts/ResourceHanRoundedCN-') ||
+          p.startsWith('System/Open-World Memories/Modules/ROActivities/results_regular/') ||
+          p.startsWith('System/Open-World Memories/Modules/ROActivities/results_dan/') ||
+          p.startsWith('System/Open-World Memories/Modules/Stages/pagoda/') ||
+          p.startsWith('System/Open-World Memories/Modules/Stages/secret_vault_rw/') ||
+          p.startsWith('System/Open-World Memories/Modules/Stages/coin_shop/')
+        ) {
+          rest.push(entry);
+        }
+      }
+      const tier2 = [...priorityGame, ...rest];
       if (tier2.length === 0) return;
-      console.log(`[assets] Background streaming queued: ${tier2.length} files`);
-      loadBatch(tier2, 2, 'tier2-bg');
+      console.log(`[assets] Background streaming queued: ${tier2.length} files (${priorityGame.length} priority gameplay)`);
+      loadBatch(tier2, 4, 'tier2-bg');
     },
     loadBootTier: (onProgress = null) => {
       const critical = allFiles.filter(([p]) => isBootCritical(p));
@@ -180,46 +260,203 @@ function createAssetStreamer(FS, dataRoot, manifest) {
 
 async function mountGameData(FS, dataRoot) {
   setStatus('Loading OpenTaiko game data manifest...');
-  setLoadingProgress('Loading asset manifest...', 5, '5%');
+  appendBootLog('[fs] Fetching asset manifest ./fs-manifest.json ...', 'log-dim');
+  setLoadingProgress('manifest', 5, 'reading fs-manifest.json');
   let resp;
   try { resp = await fetch('./fs-manifest.json'); }
-  catch (e) { console.warn('[boot] fs-manifest.json fetch failed:', e); return null; }
-  if (!resp.ok) { console.warn(`[boot] fs-manifest.json HTTP ${resp.status}`); return null; }
+  catch (e) {
+    console.warn('[boot] fs-manifest.json fetch failed:', e);
+    appendBootLog(`[fs] ERROR: fs-manifest.json fetch failed: ${e}`, 'log-err');
+    return null;
+  }
+  if (!resp.ok) {
+    console.warn(`[boot] fs-manifest.json HTTP ${resp.status}`);
+    appendBootLog(`[fs] ERROR: fs-manifest.json HTTP ${resp.status}`, 'log-err');
+    return null;
+  }
   const manifest = await resp.json();
   for (const dir of manifest.dirs) { try { FS.mkdirTree(`${dataRoot}/${dir}`); } catch {} }
+  appendBootLog(`[fs] Mounted ${manifest.dirs.length} dirs, ${manifest.files.length} files`, 'log-ok');
   const streamer = createAssetStreamer(FS, dataRoot, manifest);
   window.__opentaikoAssets = streamer;
   setStatus('Preloading core OpenTaiko assets...');
-  setLoadingProgress('Preloading core assets...', 8, '0 / ... files');
+  setLoadingProgress('preload', 8, '0/? files');
   await streamer.loadBootTier((done, total, bytes, relPath) => {
     const pct = 8 + (done / total) * 82;
     const mb = (bytes / (1024 * 1024)).toFixed(1);
-    setLoadingProgress('Preloading core OpenTaiko assets...', pct, `${Math.round(pct)}% — ${done}/${total} files (${mb} MB)`, relPath);
+    setLoadingProgress('preload', pct, `${done}/${total} (${mb} MB)`, relPath);
     setStatus(`Preloading assets: ${done}/${total} (${mb} MB)`);
   });
   const s = streamer.getStats();
+  appendBootLog(`[fs] Tier 1 ready: ${s.loadedFiles}/${s.totalFiles} files (${s.loadedMB.toFixed(1)} MB)`, 'log-ok');
   console.log(`[boot] Preloaded ${s.loadedFiles}/${s.totalFiles} tier1 assets (${s.loadedMB.toFixed(1)} MB) into ${dataRoot}`);
   return streamer;
 }
 
+function setupSkinUploadModal(FS, dataRoot, prog) {
+  let selectedFiles = [];
+
+  function detectSkinRoot(files) {
+    let configFile = null;
+    for (const f of files) {
+      const rel = (f.webkitRelativePath || f.name).replace(/\\/g, '/');
+      const parts = rel.split('/').filter(Boolean);
+      const fname = parts[parts.length - 1];
+      if (fname.toLowerCase() === 'skinconfig.ini') {
+        if (!configFile || parts.length < configFile.depth) {
+          configFile = { file: f, parts, depth: parts.length };
+        }
+      }
+    }
+    if (!configFile) return null;
+    const baseParts = configFile.parts.slice(0, -1);
+    const skinName = baseParts.length > 0 ? baseParts[baseParts.length - 1] : 'CustomSkin';
+    const prefix = baseParts.length > 0 ? baseParts.join('/') + '/' : '';
+    return { skinName, prefix };
+  }
+
+  function closeModal() {
+    if (skinModal) skinModal.classList.remove('open');
+    selectedFiles = [];
+    if (skinInput) skinInput.value = '';
+    if (skinConfirmBtn) skinConfirmBtn.disabled = true;
+    if (skinStatusEl) { skinStatusEl.textContent = ''; skinStatusEl.className = ''; }
+    canvas.focus();
+  }
+
+  function openModal() {
+    if (!skinModal) return;
+    skinModal.classList.add('open');
+    if (skinStatusEl) { skinStatusEl.textContent = 'Choose a skin folder containing SkinConfig.ini.'; skinStatusEl.className = ''; }
+    if (skinConfirmBtn) skinConfirmBtn.disabled = true;
+  }
+
+  if (skinCancelBtn) skinCancelBtn.addEventListener('click', closeModal);
+  if (skinModal) {
+    skinModal.addEventListener('click', (e) => {
+      if (e.target === skinModal) closeModal();
+    });
+  }
+
+  if (skinInput) {
+    skinInput.addEventListener('change', () => {
+      selectedFiles = Array.from(skinInput.files || []);
+      if (selectedFiles.length === 0) {
+        if (skinConfirmBtn) skinConfirmBtn.disabled = true;
+        if (skinStatusEl) { skinStatusEl.textContent = ''; skinStatusEl.className = ''; }
+        return;
+      }
+      const detected = detectSkinRoot(selectedFiles);
+      if (!detected) {
+        if (skinConfirmBtn) skinConfirmBtn.disabled = true;
+        if (skinStatusEl) {
+          skinStatusEl.textContent = 'SkinConfig.ini not found in selected folder.';
+          skinStatusEl.className = 'err';
+        }
+        return;
+      }
+      if (skinConfirmBtn) skinConfirmBtn.disabled = false;
+      if (skinStatusEl) {
+        skinStatusEl.textContent = `Detected skin "${detected.skinName}" (${selectedFiles.length} files). Ready to import.`;
+        skinStatusEl.className = 'ok';
+      }
+    });
+  }
+
+  if (skinConfirmBtn) {
+    skinConfirmBtn.addEventListener('click', async () => {
+      if (selectedFiles.length === 0) return;
+      const detected = detectSkinRoot(selectedFiles);
+      if (!detected) return;
+
+      skinConfirmBtn.disabled = true;
+      if (skinCancelBtn) skinCancelBtn.disabled = true;
+      const { skinName, prefix } = detected;
+      const safeSkinName = skinName.replace(/[<>:"/\\|?*]/g, '_').trim() || 'CustomSkin';
+      const targetRoot = `${dataRoot}/System/${safeSkinName}`;
+      try { FS.mkdirTree(targetRoot); } catch {}
+
+      let written = 0;
+      let totalBytes = 0;
+      try {
+        for (let i = 0; i < selectedFiles.length; i++) {
+          const f = selectedFiles[i];
+          const relRaw = (f.webkitRelativePath || f.name).replace(/\\/g, '/');
+          if (prefix && !relRaw.startsWith(prefix)) continue;
+          const rel = prefix ? relRaw.slice(prefix.length) : relRaw;
+          if (!rel || rel.endsWith('/')) continue;
+          const fullPath = `${targetRoot}/${rel}`;
+          const dir = fullPath.slice(0, fullPath.lastIndexOf('/'));
+          try { FS.mkdirTree(dir); } catch {}
+          const buf = new Uint8Array(await f.arrayBuffer());
+          FS.writeFile(fullPath, buf);
+          written++;
+          totalBytes += buf.byteLength;
+          if (written % 25 === 0 || i === selectedFiles.length - 1) {
+            if (skinStatusEl) {
+              skinStatusEl.textContent = `Writing ${written}/${selectedFiles.length} files (${(totalBytes / (1024 * 1024)).toFixed(1)} MB)...`;
+              skinStatusEl.className = '';
+            }
+          }
+        }
+        const res = prog.RefreshAndSelectSkin(safeSkinName);
+        console.log('[skin-upload] RefreshAndSelectSkin:', res);
+        if (typeof res === 'string' && res.startsWith('OK:')) {
+          if (skinStatusEl) {
+            skinStatusEl.textContent = `Imported "${safeSkinName}" (${written} files). Exit Settings to apply the new skin.`;
+            skinStatusEl.className = 'ok';
+          }
+          setTimeout(closeModal, 1200);
+        } else {
+          if (skinStatusEl) {
+            skinStatusEl.textContent = `Import warning: ${res}`;
+            skinStatusEl.className = 'err';
+          }
+        }
+      } catch (e) {
+        console.error('[skin-upload] error:', e);
+        if (skinStatusEl) {
+          skinStatusEl.textContent = `Import failed: ${e?.message || e}`;
+          skinStatusEl.className = 'err';
+        }
+      } finally {
+        if (skinCancelBtn) skinCancelBtn.disabled = false;
+      }
+    });
+  }
+
+  globalThis.__opentaikoSkinUpload = openModal;
+  return { openModal, closeModal };
+}
+
 async function boot() {
   try {
+    appendBootLog('OpenTaiko WebAssembly Loader', 'log-ok');
+    appendBootLog('----------------------------------------', 'log-dim');
+    appendBootLog('[rt] Loading .NET 10 browser-wasm runtime...', 'log-dim');
     setStatus('Loading .NET 10 runtime...');
+    setLoadingProgress('runtime', 2, 'loading dotnet.js');
+
     const { getAssemblyExports, getConfig, runMain, Module } = await dotnet.withDiagnosticTracing(false).create();
     const config = getConfig();
     const exports = await getAssemblyExports(config.mainAssemblyName);
     const prog = exports.OpenTaiko.Wasm.Program;
     await runMain(config.mainAssemblyName, []);
+    appendBootLog(`[rt] .NET runtime started (${config.mainAssemblyName})`, 'log-ok');
 
     const depsReport = prog.VerifyNativeDeps();
-    depsEl.textContent = depsReport;
+    if (depsEl) depsEl.textContent = depsReport;
+    appendBootLog(`[deps] ${depsReport}`, 'log-ok');
     console.log('[boot] VerifyNativeDeps:', depsReport);
 
     const dataRoot = '/opentaiko';
     try { Module.FS.mkdirTree(dataRoot); } catch {}
     const streamer = await mountGameData(Module.FS, dataRoot);
 
-    // Checkpoint 19: Real browser persistence for Config.ini (localStorage) and Saves.db3 (IndexedDB)
+    // Wire skin upload modal before InitEngine / Config screen can call it
+    setupSkinUploadModal(Module.FS, dataRoot, prog);
+
+    // Real browser persistence for Config.ini (localStorage) and Saves.db3 (IndexedDB)
     const CONFIG_KEY = 'opentaiko.fs.Config.ini';
     const SAVES_DB_NAME = 'opentaiko-persist';
     const SAVES_STORE = 'files';
@@ -245,6 +482,7 @@ async function boot() {
           Module.FS.writeFile(`${dataRoot}/Config.ini`, cfg);
           persistStats.configRestored = true;
           try { lastConfigMtime = Module.FS.stat(`${dataRoot}/Config.ini`).mtime.getTime(); } catch {}
+          appendBootLog(`[persist] Restored Config.ini (${cfg.length} chars)`, 'log-dim');
           console.log(`[persist] Restored Config.ini (${cfg.length} chars) from localStorage`);
         }
       } catch (e) { persistStats.lastError = String(e); }
@@ -264,6 +502,7 @@ async function boot() {
           persistStats.savesRestored = true;
           lastSavesSize = arr.byteLength;
           try { lastSavesMtime = Module.FS.stat(`${dataRoot}/Saves.db3`).mtime.getTime(); } catch {}
+          appendBootLog(`[persist] Restored Saves.db3 (${arr.byteLength} bytes)`, 'log-dim');
           console.log(`[persist] Restored Saves.db3 (${arr.byteLength} bytes) from IndexedDB`);
         }
       } catch (e) { persistStats.lastError = String(e); }
@@ -312,14 +551,17 @@ async function boot() {
     await restorePersistentFiles();
 
     setStatus('Initializing OpenTaiko WebGL2 engine...');
-    setLoadingProgress('Initializing WebGL2 & Lua engine...', 94, '94% — Starting OpenTaiko...');
+    appendBootLog('[gl] Initializing WebGL2 + Lua + Web Audio engine...', 'log-dim');
+    setLoadingProgress('init', 94, 'starting OpenTaiko');
     const initResult = prog.InitEngine(canvas.width, canvas.height, dataRoot);
     console.log('[boot] InitEngine:', initResult);
     setStatus(initResult === 'OK' ? 'Running (WebGL2 + Web Audio)' : `InitEngine: ${initResult}`, initResult === 'OK' ? 'ok' : 'err');
     if (initResult === 'OK') {
-      setLoadingProgress('Ready!', 100, '100%');
+      appendBootLog('[init] InitEngine: OK', 'log-ok');
+      setLoadingProgress('ready', 100, 'starting frame loop');
     } else {
-      setLoadingProgress(`InitEngine failed: ${initResult}`, 100, 'Error');
+      appendBootLog(`[init] ERROR: ${initResult}`, 'log-err');
+      setLoadingProgress('error', 100, initResult);
     }
 
     const noBgStream = new URLSearchParams(location.search).has('noBgStream');
@@ -353,13 +595,19 @@ async function boot() {
       padHeld.clear();
     }
 
+    function isModalOpen() {
+      return skinModal && skinModal.classList.contains('open');
+    }
+
     window.addEventListener('keydown', (e) => {
+      if (isModalOpen()) return;
       if (PREVENT_CODES.has(e.code)) e.preventDefault();
-      if (e.repeat) return; // Checkpoint 18: Prevent OS key-repeat double hits
+      if (e.repeat) return; // Prevent OS key-repeat double hits
       heldKeys.add(e.code);
       prog.OnKeyEvent(e.code, true);
     });
     window.addEventListener('keyup', (e) => {
+      if (isModalOpen()) return;
       heldKeys.delete(e.code);
       prog.OnKeyEvent(e.code, false);
     });
@@ -371,10 +619,15 @@ async function boot() {
       }
     });
 
-    // Checkpoint 20: Multi-touch Taiko drum zones (1P default: D=LBlue, F=LRed, J=RRed, K=RBlue)
-    function touchToCode(clientX) {
-      const rect = canvas.getBoundingClientRect();
-      const nx = rect.width > 0 ? (clientX - rect.left) / rect.width : 0.5;
+    // Multi-touch Taiko drum zones using actual 16:9 rendered rect (ignores letterbox/pillarbox bars)
+    function touchToCode(clientX, clientY) {
+      const rect = getRenderedGameRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      if (clientX < rect.left || clientX > rect.left + rect.width ||
+          clientY < rect.top || clientY > rect.top + rect.height) {
+        return null;
+      }
+      const nx = (clientX - rect.left) / rect.width;
       if (nx < 0.20) return 'KeyD';
       if (nx < 0.50) return 'KeyF';
       if (nx < 0.80) return 'KeyJ';
@@ -384,7 +637,8 @@ async function boot() {
       e.preventDefault();
       if (globalThis.opentaikoAudio) globalThis.opentaikoAudio.resume();
       for (const t of e.changedTouches) {
-        const code = touchToCode(t.clientX);
+        const code = touchToCode(t.clientX, t.clientY);
+        if (!code) continue;
         activeTouches.set(t.identifier, code);
         prog.OnKeyEvent(code, true);
       }
@@ -403,11 +657,9 @@ async function boot() {
       }
     }, { passive: true });
 
-    // Checkpoint 20: Gamepad polling matching OpenTaiko default 1P (D/F/J/K) and 2P (C/B/N/Comma) keys
+    // Gamepad polling matching OpenTaiko default 1P (D/F/J/K) and 2P (C/B/N/Comma) keys
     const PAD_MAPS = [
-      // 1P controller (index 0)
       { 0: 'KeyF', 1: 'KeyJ', 2: 'KeyD', 3: 'KeyK', 4: 'KeyD', 5: 'KeyK', 6: 'KeyF', 7: 'KeyJ', 8: 'Escape', 9: 'Enter', 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight' },
-      // 2P controller (index 1)
       { 0: 'KeyB', 1: 'KeyN', 2: 'KeyC', 3: 'Comma', 4: 'KeyC', 5: 'Comma', 6: 'KeyB', 7: 'KeyN', 8: 'Escape', 9: 'Enter', 12: 'ArrowUp', 13: 'ArrowDown', 14: 'ArrowLeft', 15: 'ArrowRight' },
     ];
     function pollGamepads() {
@@ -449,6 +701,7 @@ async function boot() {
       initResult,
       getFrameCount: () => prog.GetFrameCount(),
       getCurrentStage: () => prog.GetCurrentStage(),
+      getRenderedGameRect,
       getAssetStats: () => streamer ? streamer.getStats() : null,
       getAudioStats: () => globalThis.opentaikoAudio ? globalThis.opentaikoAudio.getStats() : null,
       getTimingDiagnostics: () => ({
@@ -460,6 +713,7 @@ async function boot() {
       getPersistenceStats: () => ({ ...persistStats }),
       flushPersistence: () => flushPersistence(true),
       getConnectedGamepads: () => Array.from(connectedGamepads),
+      openSkinUploadModal: () => globalThis.__opentaikoSkinUpload && globalThis.__opentaikoSkinUpload(),
       getMemoryStats: () => ({
         wasmHeapBytes: Module.HEAPU8 ? Module.HEAPU8.byteLength : 0,
         jsHeapUsedMB: performance.memory ? Number((performance.memory.usedJSHeapSize / (1024 * 1024)).toFixed(2)) : null,
@@ -484,7 +738,7 @@ async function boot() {
           bgText = ` | bg=${st.loadedFiles}/${st.totalFiles} (${pct}%)`;
         }
       }
-      statsEl.textContent = `frame=${fc} stage=${stage}${bgText}`;
+      if (statsEl) statsEl.textContent = `frame=${fc} stage=${stage}${bgText}`;
       if (fc <= 5 || fc % 60 === 0 || stage !== lastStage) {
         console.log(`[frame] #${fc} stage=${stage} dt=${dt}ms`);
         lastStage = stage;
@@ -498,6 +752,7 @@ async function boot() {
     requestAnimationFrame(tick);
   } catch (err) {
     console.error('[boot] Fatal error:', err?.stack || err);
+    appendBootLog(`[FATAL] ${err?.stack || err}`, 'log-err');
     setStatus(`Fatal: ${err?.message || err}`, 'err');
   }
 }

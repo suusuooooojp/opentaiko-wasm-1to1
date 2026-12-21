@@ -160,6 +160,15 @@ public static partial class Program {
 			_input = new CInputKeyboard_Wasm();
 			global::OpenTaiko.OpenTaiko.ExternalInputDevices = new List<IInputDevice> { _input };
 
+			// Hook browser skin upload modal from Settings -> Appearance -> Theme.
+			global::OpenTaiko.CConfigOptionBuilder.BrowserSkinUploadRequested = () => {
+				try {
+					OpenSkinUploadModal();
+				} catch (Exception ex) {
+					Console.Error.WriteLine($"[OpenTaiko.Wasm] __opentaikoSkinUpload error: {ex.Message}");
+				}
+			};
+
 			// Create WebGL2 context.
 			Console.WriteLine("[OpenTaiko.Wasm] Step 1: Creating WasmGLContext...");
 			_glContext = new WasmGLContext("#canvas");
@@ -258,6 +267,46 @@ public static partial class Program {
 			try { CSoundDeviceWebAudio.ResumeAudioContext(); } catch { }
 		}
 		_input?.OnKeyEvent(code, down);
+	}
+
+	[JSImport("globalThis.__opentaikoSkinUpload")]
+	internal static partial void OpenSkinUploadModal();
+
+	[JSExport]
+	public static string RefreshAndSelectSkin(string skinName) {
+		try {
+			var skin = global::OpenTaiko.OpenTaiko.Skin;
+			var cfg = global::OpenTaiko.OpenTaiko.ConfigIni;
+			if (skin == null || cfg == null) return "ERR:NOT_INITIALIZED";
+
+			skin.ReloadSkinPaths();
+			var folders = skin.strSystemSkinSubfolders ?? Array.Empty<string>();
+			string? matched = null;
+			foreach (var f in folders) {
+				string trimmed = f.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+				string dirName = Path.GetFileName(trimmed);
+				if (string.Equals(dirName, skinName, StringComparison.OrdinalIgnoreCase)) {
+					matched = f;
+					break;
+				}
+			}
+			if (matched == null) {
+				return $"ERR:NOT_FOUND({skinName})";
+			}
+
+			cfg.strSystemSkinSubfolderFullName = matched;
+			skin.SetCurrentSkinSubfolderFullName(matched, true);
+			try {
+				cfg.tExport(global::OpenTaiko.OpenTaiko.strEXEFolder + "Config.ini");
+			} catch (Exception ex) {
+				Console.Error.WriteLine($"[OpenTaiko.Wasm] Config.ini export warning: {ex.Message}");
+			}
+			Console.WriteLine($"[OpenTaiko.Wasm] RefreshAndSelectSkin: selected '{matched}'");
+			return $"OK:{matched}";
+		} catch (Exception ex) {
+			Console.Error.WriteLine($"[OpenTaiko.Wasm] RefreshAndSelectSkin failed: {ex}");
+			return $"ERR:{ex.GetType().Name}:{ex.Message}";
+		}
 	}
 
 	[JSExport]

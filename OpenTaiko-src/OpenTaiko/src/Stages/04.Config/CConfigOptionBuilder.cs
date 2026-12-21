@@ -280,6 +280,8 @@ public static class CConfigOptionBuilder {
 		return m;
 	}
 
+	public static Action? BrowserSkinUploadRequested;
+
 	private static void BuildSkinChooser(List<CLuaConfigOption> O, CConfigIni cfg) {
 		// the System skins are already checked; a box.def skin too old for this version is left out
 		var folders = (OpenTaiko.Skin.strSystemSkinSubfolders ?? [])
@@ -296,8 +298,18 @@ public static class CConfigOptionBuilder {
 			thumbs[i] = folders[i] + "Graphics" + Path.DirectorySeparatorChar + "1_Title" + Path.DirectorySeparatorChar + "Background.png";
 		int cur = Array.BinarySearch(folders, OpenTaiko.Skin.GetCurrentSkinSubfolderFullName(true));
 		if (cur < 0) cur = 0;
+		if (OperatingSystem.IsBrowser()) {
+			Array.Resize(ref names, names.Length + 1);
+			names[^1] = "Upload Skin...";
+			Array.Resize(ref thumbs, thumbs.Length + 1);
+			thumbs[^1] = "";
+		}
 		O.Add(CLuaConfigOption.Choice_("System", L("SETTINGS_SECTION_APPEARANCE", "Appearance"), L("SETTINGS_SYSTEM_SKIN"), L("SETTINGS_SYSTEM_SKIN_DESC"),
 			names, cur, idx => {
+				if (OperatingSystem.IsBrowser() && idx == _skinSubFolders.Length) {
+					BrowserSkinUploadRequested?.Invoke();
+					return;
+				}
 				idx = Math.Clamp(idx, 0, _skinSubFolders.Length - 1);
 				cfg.strSystemSkinSubfolderFullName = _skinSubFolders[idx];
 				OpenTaiko.Skin.SetCurrentSkinSubfolderFullName(cfg.strSystemSkinSubfolderFullName, true);
