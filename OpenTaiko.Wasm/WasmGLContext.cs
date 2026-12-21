@@ -59,18 +59,18 @@ public sealed class WasmGLContext : IGLContext {
 		opentaiko_webgl2_destroy();
 	}
 
-	[DllImport("__Internal", EntryPoint = "opentaiko_webgl2_init")]
+	[DllImport("webgl2_bridge", EntryPoint = "opentaiko_webgl2_init")]
 	private static extern int opentaiko_webgl2_init([MarshalAs(UnmanagedType.LPUTF8Str)] string selector);
 
-	[DllImport("__Internal", EntryPoint = "opentaiko_webgl2_make_current")]
+	[DllImport("webgl2_bridge", EntryPoint = "opentaiko_webgl2_make_current")]
 	private static extern int opentaiko_webgl2_make_current();
 
-	[DllImport("__Internal", EntryPoint = "opentaiko_webgl2_destroy")]
+	[DllImport("webgl2_bridge", EntryPoint = "opentaiko_webgl2_destroy")]
 	private static extern void opentaiko_webgl2_destroy();
 
-	[DllImport("__Internal", EntryPoint = "opentaiko_webgl2_get_proc_address")]
+	[DllImport("webgl2_bridge", EntryPoint = "opentaiko_webgl2_get_proc_address")]
 	private static extern nint opentaiko_webgl2_get_proc_address([MarshalAs(UnmanagedType.LPUTF8Str)] string name);
 
-	[DllImport("__Internal", EntryPoint = "opentaiko_webgl2_is_context_lost")]
+	[DllImport("webgl2_bridge", EntryPoint = "opentaiko_webgl2_is_context_lost")]
 	private static extern int opentaiko_webgl2_is_context_lost();
 }

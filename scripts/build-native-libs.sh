@@ -33,7 +33,20 @@ if [ ! -f "$LIB_DIR/liblua54.a" ]; then
       lua|luac|onelua) continue ;;
     esac
     obj="$BUILD_DIR/lua54/${base}.o"
-    "$EMCC" -O2 -fPIC -fwasm-exceptions -msimd128 -DLUA_USE_POSIX -DLUA_COMPAT_5_3 -c "$f" -o "$obj"
+    if [ "$base" = "ldo" ]; then
+      # Compile ldo.c as C++ with native WebAssembly EH so Lua uses C++ throw/catch
+      # instead of setjmp/longjmp (zero __wasm_setjmp imports).
+      cat > "$BUILD_DIR/lua54/ldo_cpp.cpp" <<'CPPEOF'
+extern "C" {
+#include "ldo.c"
+}
+CPPEOF
+      "${EMXX:-$(dirname "$EMCC")/em++}" -O2 -fPIC -fwasm-exceptions -msimd128 \
+        -DLUA_USE_POSIX -DLUA_COMPAT_5_3 -I"$SRC_DIR/lua-$LUA_VER/src" \
+        -c "$BUILD_DIR/lua54/ldo_cpp.cpp" -o "$obj"
+    else
+      "$EMCC" -O2 -fPIC -fwasm-exceptions -msimd128 -DLUA_USE_POSIX -DLUA_COMPAT_5_3 -c "$f" -o "$obj"
+    fi
     OBJS="$OBJS $obj"
   done
   "$EMAR" rcs "$LIB_DIR/liblua54.a" $OBJS
@@ -50,9 +63,9 @@ if [ ! -f "$LIB_DIR/liblmdb.a" ]; then
   mkdir -p "$BUILD_DIR/lmdb"
   # Emscripten MEMFS does not support MAP_SHARED multi-process sync robustly; LMDB compiles cleanly
   # with POSIX primitives in single-process WASM mode.
-  "$EMCC" -O2 -fPIC -DMDB_USE_ROBUST=0 -DMDB_USE_POSIX_MUTEX=1 \
+  "$EMCC" -O2 -fPIC -fwasm-exceptions -msimd128 -DMDB_USE_ROBUST=0 -DMDB_USE_POSIX_MUTEX=1 \
     -c "$SRC_DIR/lmdb/libraries/liblmdb/mdb.c" -o "$BUILD_DIR/lmdb/mdb.o"
-  "$EMCC" -O2 -fPIC \
+  "$EMCC" -O2 -fPIC -fwasm-exceptions -msimd128 \
     -c "$SRC_DIR/lmdb/libraries/liblmdb/midl.c" -o "$BUILD_DIR/lmdb/midl.o"
   "$EMAR" rcs "$LIB_DIR/liblmdb.a" "$BUILD_DIR/lmdb/mdb.o" "$BUILD_DIR/lmdb/midl.o"
   "$EMRANLIB" "$LIB_DIR/liblmdb.a"

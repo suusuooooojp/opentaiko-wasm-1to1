@@ -11,14 +11,15 @@
     <RunAOTCompilation>false</RunAOTCompilation>
     <!-- Do not trim NLua / OpenTaiko reflection paths -->
     <PublishTrimmed>false</PublishTrimmed>
-    <!-- Emscripten WebGL2 / GLES3 linker flags -->
-    <EmccExtraLDFlags>$(EmccExtraLDFlags) -sFULL_ES3=1 -sMAX_WEBGL_VERSION=2 -sMIN_WEBGL_VERSION=2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sSTACK_SIZE=8388608 -sSUPPORT_LONGJMP=wasm -sEXPORTED_RUNTIME_METHODS=FS,cwrap,ccall -sERROR_ON_UNDEFINED_SYMBOLS=0</EmccExtraLDFlags>
+    <!-- Emscripten WebGL2 / GLES3 linker flags (do NOT override EXPORTED_RUNTIME_METHODS directly!) -->
+    <EmccExtraLDFlags>$(EmccExtraLDFlags) -sFULL_ES3=1 -sMAX_WEBGL_VERSION=2 -sMIN_WEBGL_VERSION=2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sSTACK_SIZE=8388608 -sSUPPORT_LONGJMP=wasm -sERROR_ON_UNDEFINED_SYMBOLS=0</EmccExtraLDFlags>
     <WasmBuildNative>true</WasmBuildNative>
     <WasmEnableThreads>false</WasmEnableThreads>
     <WasmAllowUndefinedSymbols>true</WasmAllowUndefinedSymbols>
   </PropertyGroup>
 
   <ItemGroup>
+    <EmccExportedRuntimeMethod Include="FS" />
     <ProjectReference Include="..\..\OpenTaiko-src\FDK\FDK.csproj" />
     <ProjectReference Include="..\..\OpenTaiko-src\OpenTaiko\OpenTaiko.csproj" AdditionalProperties="BuildingAsLibrary=true" />
   </ItemGroup>
@@ -29,11 +30,14 @@
   </ItemGroup>
 
   <!-- Native static libraries compiled with .NET 10's Emscripten 3.1.56
-       (e_sqlite3.a is already provided by SQLitePCLRaw.lib.e_sqlite3 2.1.13 for browser-wasm) -->
+       (e_sqlite3.a is already provided by SQLitePCLRaw.lib.e_sqlite3 2.1.13 for browser-wasm).
+       SkiaSharp 2.88.8 / HarfBuzzSharp 7.3.0.2 ship up to 3.1.34 archives; link simd,st explicitly on 3.1.56. -->
   <ItemGroup>
     <NativeFileReference Include="..\native\lib\liblua54.a" />
     <NativeFileReference Include="..\native\lib\liblmdb.a" />
     <NativeFileReference Include="..\native\webgl2_bridge.c" />
+    <NativeFileReference Include="$(NuGetPackageRoot)skiasharp.nativeassets.webassembly/2.88.8/build/netstandard1.0/libSkiaSharp.a/3.1.34/simd,st/libSkiaSharp.a" />
+    <NativeFileReference Include="$(NuGetPackageRoot)harfbuzzsharp.nativeassets.webassembly/7.3.0.2/build/netstandard1.0/libHarfBuzzSharp.a/3.1.34/simd,st/libHarfBuzzSharp.a" />
   </ItemGroup>
 
   <!-- Suppress desktop-only native assets copied as Content by OpenTaiko.csproj -->
@@ -56,11 +60,18 @@
     </ItemGroup>
   </Target>
 
-  <!-- Register static native libs for P/Invoke table gen and skip unused desktop-only assemblies (SDL, ALSA) -->
+  <!-- Register static native libs for P/Invoke table gen and skip unused desktop-only assemblies (SDL, ALSA)
+       only during M2N codegen, then restore them so Mono metadata loading never throws FileNotFoundException -->
   <Target Name="_ConfigureWasmPInvokeScan" BeforeTargets="_GenerateManagedToNative">
     <ItemGroup>
-      <_WasmPInvokeModules Include="__Internal;lua54;liblua54;lmdb;liblmdb;e_sqlite3;libe_sqlite3" />
-      <_WasmAssembliesInternal Remove="@(_WasmAssembliesInternal)" Condition="'%(Filename)' == 'Silk.NET.SDL' Or '%(Filename)' == 'AlsaSharp' Or '%(Filename)' == 'Silk.NET.GLFW'" />
+      <_WasmPInvokeModules Include="webgl2_bridge;lua54;liblua54;lmdb;liblmdb;e_sqlite3;libe_sqlite3" />
+      <_SkippedDesktopAsm Include="@(_WasmAssembliesInternal)" Condition="'%(Filename)' == 'Silk.NET.SDL' Or '%(Filename)' == 'AlsaSharp' Or '%(Filename)' == 'Silk.NET.GLFW'" />
+      <_WasmAssembliesInternal Remove="@(_SkippedDesktopAsm)" />
+    </ItemGroup>
+  </Target>
+  <Target Name="_RestoreSkippedDesktopAsm" AfterTargets="_GenerateManagedToNative">
+    <ItemGroup>
+      <_WasmAssembliesInternal Include="@(_SkippedDesktopAsm)" />
     </ItemGroup>
   </Target>
 </Project>

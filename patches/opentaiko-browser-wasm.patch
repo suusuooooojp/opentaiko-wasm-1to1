@@ -170,9 +170,26 @@ index 268f75a..0a47fbb 100644
  
  	private static string FFmpegFileName(string lib) {
 diff --git a/OpenTaiko/src/Common/OpenTaiko.cs b/OpenTaiko/src/Common/OpenTaiko.cs
-index e8906df..9a53ca2 100644
+index e8906df..e38cd0a 100644
 --- a/OpenTaiko/src/Common/OpenTaiko.cs
 +++ b/OpenTaiko/src/Common/OpenTaiko.cs
+@@ -1,4 +1,4 @@
+-﻿using System.Diagnostics;
++using System.Diagnostics;
+ using System.Diagnostics.CodeAnalysis;
+ using System.Globalization;
+ using System.Net.NetworkInformation;
+@@ -470,8 +470,8 @@ internal class OpenTaiko : Game {
+ 		// A Lua Exit(...) requested a transition: hand the switch to CStageTransition (it renders the still-
+ 		// mounted outgoing stage during fade-out, activates the target behind a loading screen, then fades in).
+ 		var pending = CStageTransition.ConsumePendingScript();
+-		if (rCurrentStage == pending?.stage && Stage != null) {
+-			stageTransition.Begin(rCurrentStage, Stage, CStageTransition.ActivateStep(Stage), default, pending!.Value.script, traceMessage);
++		if (pending.HasValue && rCurrentStage == pending.Value.stage && Stage != null) {
++			stageTransition.Begin(rCurrentStage, Stage, CStageTransition.ActivateStep(Stage), default, pending.Value.script, traceMessage);
+ 			rPreviousStage = rCurrentStage;
+ 			rCurrentStage = stageTransition;   // outgoing stays mounted; the transition unmounts it after fade-out
+ 			return;
 @@ -634,7 +634,7 @@ internal class OpenTaiko : Game {
  
  		if (VideoExporter.Active) VideoExporter.ApplyBootOverrides(this);

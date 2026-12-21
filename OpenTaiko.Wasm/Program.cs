@@ -34,6 +34,11 @@ public static partial class Program {
 	}
 
 	private static void RegisterNativeResolvers() {
+		if (OperatingSystem.IsBrowser()) {
+			// .NET 10 browser-wasm resolves static <NativeFileReference> symbols through the generated
+			// pinvoke.c table; NativeLibrary.GetMainProgramHandle() throws on browser-wasm.
+			return;
+		}
 		nint mainHandle = NativeLibrary.GetMainProgramHandle();
 		DllImportResolver staticResolver = (libraryName, assembly, searchPath) => {
 			string lower = libraryName.ToLowerInvariant();
@@ -45,12 +50,16 @@ public static partial class Program {
 				return mainHandle;
 			if (lower.Contains("libegl") || lower.Contains("egl"))
 				return mainHandle;
+			if (lower.Contains("skiasharp") || lower.Contains("harfbuzz"))
+				return mainHandle;
 			return IntPtr.Zero;
 		};
 
 		TryRegisterResolver(typeof(KeraLua.Lua).Assembly, staticResolver);
 		TryRegisterResolver(typeof(LightningDB.Native.Lmdb).Assembly, staticResolver);
 		TryRegisterResolver(typeof(SQLitePCL.raw).Assembly, staticResolver);
+		TryRegisterResolver(typeof(SKBitmap).Assembly, staticResolver);
+		TryRegisterResolver(typeof(HarfBuzzSharp.Buffer).Assembly, staticResolver);
 		TryRegisterResolver(typeof(Program).Assembly, staticResolver);
 		TryRegisterResolver(typeof(global::OpenTaiko.OpenTaiko).Assembly, staticResolver);
 		TryRegisterResolver(typeof(FDK.Game).Assembly, staticResolver);
@@ -133,6 +142,7 @@ public static partial class Program {
 			Directory.CreateDirectory(Path.Combine(dataRoot, "Databases"));
 			Directory.CreateDirectory(Path.Combine(dataRoot, ".init"));
 			Directory.SetCurrentDirectory(dataRoot);
+			System.Diagnostics.Trace.Listeners.Add(new System.Diagnostics.ConsoleTraceListener());
 
 			// Hook Web Audio API sound device before OpenTaiko initializes SoundManager.
 			SoundManager.BrowserSoundDeviceFactory = () => new CSoundDeviceWebAudio();
@@ -142,14 +152,35 @@ public static partial class Program {
 			global::OpenTaiko.OpenTaiko.ExternalInputDevices = new List<IInputDevice> { _input };
 
 			// Create WebGL2 context.
+			Console.WriteLine("[OpenTaiko.Wasm] Step 1: Creating WasmGLContext...");
 			_glContext = new WasmGLContext("#canvas");
 			_glContext.MakeCurrent();
+			Console.WriteLine($"[OpenTaiko.Wasm] Step 2: WasmGLContext handle={_glContext.Handle} lost={_glContext.IsContextLost()}");
 
 			FDK.Game.HostExitRequested = () => {
 				Console.WriteLine("[OpenTaiko.Wasm] Game requested exit.");
 			};
 
+			Console.WriteLine("[OpenTaiko.Wasm] Step 3: Testing eglGetProcAddress('glClear')...");
+			nint pClear = _glContext.GetProcAddress("glClear");
+			Console.WriteLine($"[OpenTaiko.Wasm] Step 3b: glClear=0x{pClear:X}");
+
+			Console.WriteLine("[OpenTaiko.Wasm] Step 3c: Calling GL.GetApi(_glContext)...");
+			var testGl = GL.GetApi(_glContext);
+			Console.WriteLine("[OpenTaiko.Wasm] Step 3d: Calling testGl.Enable(Blend)...");
+			testGl.Enable(GLEnum.Blend);
+			Console.WriteLine("[OpenTaiko.Wasm] Step 3e: Calling testGl.ClearColor(...)...");
+			testGl.ClearColor(0.15f, 0.05f, 0.25f, 1.0f);
+			Console.WriteLine("[OpenTaiko.Wasm] Step 3f: Calling testGl.Clear(...)...");
+			testGl.Clear(ClearBufferMask.ColorBufferBit);
+			Console.WriteLine("[OpenTaiko.Wasm] Step 3g: Calling testGl.GetStringS(Version)...");
+			string glVer = testGl.GetStringS(GLEnum.Version) ?? "null";
+			string glRen = testGl.GetStringS(GLEnum.Renderer) ?? "null";
+			Console.WriteLine($"[OpenTaiko.Wasm] WebGL2 OK: Version='{glVer}' Renderer='{glRen}'");
+
+			Console.WriteLine("[OpenTaiko.Wasm] Step 4: Constructing OpenTaiko...");
 			_game = new global::OpenTaiko.OpenTaiko();
+			Console.WriteLine("[OpenTaiko.Wasm] Step 5: Calling InitWithExternalContext...");
 			_game.InitWithExternalContext(_glContext, _canvasW, _canvasH);
 
 			_initialized = true;
