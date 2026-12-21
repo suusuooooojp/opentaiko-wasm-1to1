@@ -13,3 +13,9 @@
   - `pageErrors=0`
   - `[WebAudio] AudioContext initialized (state=running, sampleRate=44100)`
   - スクリーンショット: `docs/screenshots/01_StartUp.png`（40,810 bytes、`MODULES ... transition ai_link (load) (1/136)` 実画面確認済み）
+
+## Checkpoint 9–11 (Foundation): Tiered Asset Streaming, LoadTexture Fix & Full Web Audio Bridge
+- **Asset Streaming (Checkpoint 10)**: Upgraded `OpenTaiko.Wasm/wwwroot/main.js` with `createAssetStreamer` (Tier 1 boot-critical + `5_Game` top-level PNGs 0.8 MB + `Songs` charts/meta 2.1 MB; Tier 2 non-blocking background streaming for `Songs/` audio + `3_SongSelect/` + `5_Game/` subdirs; Tier 3 on-demand `ensureFile`/`ensurePrefix`, retries, deduplication, `window.__opentaikoAssets.getStats()`).
+- **Root Cause Fixed**: Including `Graphics/5_Game/*.png` (`Notes_Arm.png`, `SENotes.png`, `Bar.png`, `Bar_Branch.png`, `Judge_Meter.png`, etc.) in Tier 1 resolves the `NullReferenceException` in `TextureLoader.LoadTexture()` at `Init_Game_Notes_Arm_Configs`.
+- **Web Audio Bridge (Checkpoint 11)**: Upgraded `OpenTaiko.Wasm/wwwroot/js/web-audio.js` with decoded `AudioBuffer` caching, multi-voice mixing, `playSound`, `stopVoice`, `pauseVoice`, `resumeVoice`, `setVoiceVolume`, `getVoicePositionSec`, `getSoundDurationMs`, `disposeSound`, `getStats`, and automatic user-gesture `AudioContext.resume()` unlock (`pointerdown`, `touchstart`, `keydown`).
+- **Verification**: Captured `docs/screenshots/02_language_select.png` and `docs/screenshots/03_after_language.png` via headless Chromium + Playwright.
