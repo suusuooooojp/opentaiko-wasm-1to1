@@ -1,4 +1,4 @@
-﻿using System.Drawing;
+using System.Drawing;
 using Silk.NET.Maths;
 using Silk.NET.OpenGLES;
 using SkiaSharp;
@@ -1226,13 +1226,15 @@ public partial class CTexture : IDisposable {   // streaming subsystem is in CTe
 	}
 
 	public void SetTextureWrapMode(TextureWrapMode wrapMode) {
+		_wrapMode = wrapMode;
+		if (Pointer == 0) return;
+
 		Game.Gl.BindTexture(TextureTarget.Texture2D, Pointer);
 
 		Game.Gl.TexParameter(GLEnum.Texture2D, GLEnum.TextureWrapS, (int)wrapMode);
 		Game.Gl.TexParameter(GLEnum.Texture2D, GLEnum.TextureWrapT, (int)wrapMode);
 
 		Game.Gl.BindTexture(TextureTarget.Texture2D, 0);
-		_wrapMode = wrapMode;
 	}
 
 	// メソッド

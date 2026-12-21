@@ -147,12 +147,20 @@ async function boot() {
 
     // Main requestAnimationFrame loop
     const maxFrames = Number(new URLSearchParams(location.search).get('maxFrames') || 0);
+    let lastStage = '';
     function tick(now) {
+      const t0 = performance.now();
       prog.RenderFrame(now);
+      const dt = (performance.now() - t0).toFixed(1);
       const fc = prog.GetFrameCount();
-      statsEl.textContent = `frame=${fc} stage=${prog.GetCurrentStage()}`;
+      const stage = prog.GetCurrentStage();
+      statsEl.textContent = `frame=${fc} stage=${stage}`;
+      if (fc <= 10 || fc % 30 === 0 || stage !== lastStage) {
+        console.log(`[frame] #${fc} stage=${stage} dt=${dt}ms`);
+        lastStage = stage;
+      }
       if (maxFrames > 0 && fc >= maxFrames) {
-        console.log(`[boot] Stopped after ${fc} frames (stage=${prog.GetCurrentStage()})`);
+        console.log(`[boot] Stopped after ${fc} frames (stage=${stage})`);
         return;
       }
       requestAnimationFrame(tick);

@@ -32,12 +32,14 @@
     - `起動ステージの活性化を完了しました。` -> `InitEngine: OK` -> `Rendered frame #1 (stage=StartUp)`
     - `<Lua Log>: myroom: baked 51/22 shop thumbnails` (real Lua + SkiaSharp + WebGL2 execution)
 
+- [x] **Checkpoint 8**: WebGL2 stabilization (`CTexture.SetTextureWrapMode` fixed for deferred `Pointer == 0` textures; `webglErrors` reduced from 256+ to **0**). Verified via Playwright + headless Chrome (`SwiftShader WebGL2`): `0` WebGL errors, `0` page errors, `AudioContext (state=running, sampleRate=44100)`, screenshot captured (`docs/screenshots/01_StartUp.png`).
+
 ## Verified Headless Chrome Output
-![OpenTaiko WASM 1:1 headless Chrome boot](chrome-boot.png)
+![OpenTaiko WASM 1:1 StartUp Stage](docs/screenshots/01_StartUp.png)
 
 - Runtime: `.NET 10.0.16, OS: Browser, Arch: Wasm`
 - NativeDeps: `lua54=OK(Lua 5.4) | NLua=OK(3) | lmdb=OK(0.9.33 LMDB 0.9.33: (May 21, 2024)) | e_sqlite3=OK(3053003) | SkiaSharp=OK(4x4) | HarfBuzzSharp=OK(len=2)`
-- WebGL2: `OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium))`
-- OpenTaiko: `InitWithExternalContext complete (1280x720)` -> `InitEngine: OK` -> `Rendered frame #1 (stage=StartUp)`
+- WebGL2: `OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium))` — `0` errors
+- OpenTaiko: `InitWithExternalContext complete (1280x720)` -> `InitEngine: OK` -> `StartUp` rendering `MODULES ... transition ai_link (load) (1/136)`
 
-> Note: Next checkpoint (Checkpoint 8) targets resolving the `WebGL: INVALID_OPERATION: texParameter` during `StartUp` module loading and capturing the `StartUp` -> `Title` transition screenshot in headless Chrome.
+> Details: see [CHECKPOINT_REPORT.md](CHECKPOINT_REPORT.md) and [COMPATIBILITY_MATRIX.md](COMPATIBILITY_MATRIX.md). Next: Checkpoint 9 (`StartUp` -> `Title` complete transition).
