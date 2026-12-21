@@ -1145,7 +1145,7 @@ public class CSound : IDisposable {
 		return RemoveBassSoundFromMixer(this.hBassStream);
 	}
 	public bool RemoveBassSoundFromMixer(int channel) {
-		if (this.hMixer == NoMixerHandle) return true;    // direct playback uses no mixer
+		if (!this.IsBassSound || this.hMixer == NoMixerHandle) return true;    // direct playback uses no mixer
 #if DEBUG
 		long prof = CFrameProfiler.ExtraBegin();
 		bool b = BassMix.MixerRemoveChannel(channel);
@@ -1177,7 +1177,7 @@ public class CSound : IDisposable {
 	}
 
 	private bool AddBassSoundFromMixerCore() {
-		if (this.hMixer == NoMixerHandle) return true;    // direct playback uses no mixer
+		if (!this.IsBassSound || this.hMixer == NoMixerHandle) return true;    // direct playback uses no mixer
 		if (BassMix.ChannelGetMixer(hBassStream) == 0) {
 			BassFlags bf = BassFlags.SpeakerFront | BassFlags.MixerChanNoRampin | BassFlags.MixerChanPause;
 			Interlocked.Increment(ref SoundManager.nMixing);

@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Drawing;
 using System.Globalization;
 using System.Numerics;
@@ -780,7 +780,7 @@ internal class CTja : CActivity {
 						bool isLastSongWave = (nReferenceDifficulty == (int)Difficulty.Dan) ?
 							(this.List_DanSongs.Count > 0) && (cwav.nInternalNumber == this.List_DanSongs.Last().Wave!.nInternalNumber)
 							: (cwav.nInternalNumber == 1);
-						if (chipBgm != null && isLastSongWave) {
+						if (chipBgm != null && isLastSongWave && cwav.rSound[i]!.TotalPlayTime > 0) {
 							for (int iPlayer = 0; iPlayer < OpenTaiko.ConfigIni.nPlayerCount; ++iPlayer)
 								OpenTaiko.GetTJA(iPlayer)!.InsertEndOfChartChips(chipBgm.dbSoundTimems + cwav.rSound[i]!.TotalPlayTime, this.nCurrentMeasureCount, msFadeOutDelay: 0, sortListChip: true);
 						}

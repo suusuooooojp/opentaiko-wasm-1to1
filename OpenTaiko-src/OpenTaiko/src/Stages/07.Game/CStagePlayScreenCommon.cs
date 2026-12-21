@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Drawing;
 using System.Numerics;
 using FDK;
@@ -67,7 +67,7 @@ internal abstract partial class CStagePlayScreenCommon : CStage {
 	public virtual System.Collections.Generic.IEnumerator<float> ActivateSteps() {
 		ScenePreset = HScenePreset.GetBGPreset();
 
-		OpenTaiko.HttpEventReporter!.ReportGameplayStart();
+		OpenTaiko.HttpEventReporter?.ReportGameplayStart();
 
 		// a #SONGJUMP left pending by a play that ended another way must not reach this one
 		OpenTaiko.SongMount.bSongJumpPending = false;
@@ -1917,7 +1917,7 @@ internal abstract partial class CStagePlayScreenCommon : CStage {
 	}
 
 	private void UpdateJudgeCount(CChip? pChip, int nPlayer, bool bAutoPlay, bool bBombHit, ENoteJudge eJudgeResult, bool leftMax, int? msDelta = null) {
-		OpenTaiko.HttpEventReporter!.ReportNoteJudgement(eJudgeResult, nPlayer, pChip, msDelta);
+		OpenTaiko.HttpEventReporter?.ReportNoteJudgement(eJudgeResult, nPlayer, pChip, msDelta);
 
 		void returnChara() {
 			CCharacter character = CCharacter.GetCharacter(nPlayer);
@@ -4581,7 +4581,7 @@ internal abstract partial class CStagePlayScreenCommon : CStage {
 	}
 
 	public void tPlayRetry() {
-		OpenTaiko.HttpEventReporter!.ReportGameplayStart();
+		OpenTaiko.HttpEventReporter?.ReportGameplayStart();
 		OpenTaiko.TJA!.tStopAllChipsAndRemoveFromMixer();
 		//this.actAVI.Stop();
 		foreach (var vd in OpenTaiko.TJA.listVD!) {

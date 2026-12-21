@@ -91,6 +91,8 @@ public partial class CTexture {
 	/// thread). Pointer stays 0 until the upload; t2DDraw no-ops meanwhile, and a load phase isn't considered done
 	/// (StreamComplete) until every item uploads.</summary>
 	private bool tQueueAsyncTexture(string strFileName, bool bBlackTransparent, int maxDimension = 0) {
+		if (OperatingSystem.IsBrowser())
+			return false;
 		if (!FileExistsCached(strFileName))
 			return false;
 		// both before the enqueue, so the upload is always the one that clears them

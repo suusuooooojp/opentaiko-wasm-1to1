@@ -31,7 +31,14 @@ function isBootCritical(relPath) {
     if (sub.startsWith('Graphics/0_Startup/')) return true;
     if (sub.startsWith('Graphics/1_Title/')) return true;
     if (sub.startsWith('Graphics/2_Config/')) return true;
-    if (sub.startsWith('Graphics/5_Game/') && !sub.slice('Graphics/5_Game/'.length).includes('/')) return true;
+    if (sub.startsWith('Graphics/5_Game/')) {
+      const gsub = sub.slice('Graphics/5_Game/'.length);
+      if (!gsub.includes('/')) return true;
+      for (const d of ['4_CourseSymbol/', '6_Taiko/', '7_Gauge/', '8_Footer/', '10_Effects/', '11_Balloon/', '12_Lane/', '17_DanC/', '21_ModIcons/', 'Judges Skin/', 'Notes Skin (Taiko)/']) {
+        if (gsub.startsWith(d)) return true;
+      }
+    }
+    if (sub.startsWith('Graphics/6_Result/') && !sub.slice('Graphics/6_Result/'.length).includes('/')) return true;
     if (sub.startsWith('Graphics/') && !sub.slice('Graphics/'.length).includes('/')) return true;
     if (sub.startsWith('Sounds/')) return true;
     if (sub.startsWith('Modules/')) return true;
