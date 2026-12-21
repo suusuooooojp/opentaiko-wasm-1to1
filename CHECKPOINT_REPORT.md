@@ -44,3 +44,12 @@
 - **次の修正対象（Checkpoint 11 / 13）**:
   - `audio.played=0` の原因（`CSound.FileName` と `web-audio.js` `buffers` キーの一致、および `CSound.tPlayCore` 呼び出し確認）を調査して BGM・SE の実再生を確認。
   - `Performance Mode` 選択 → 曲選択（`regular_song_select`）・実 `.tja` 譜面読み込み・演奏画面（Checkpoint 13–14）へ進む。
+
+## Checkpoint 11 — Web Audio API 実再生確認（完了・実機検証済み）
+- **根本原因の特定と修正**: `OpenTaiko.Wasm/CSoundDeviceWebAudio.cs` の `tCreateSound(string strFileName, CSound sound)` で `sound.FileName = strFileName;` が未設定だったため、ブラウザ環境では `CSound.tPlayCore` が空キー扱いとなり `audio.played=0` になっていた。
+- **修正**: `sound.FileName = strFileName;` を追加。
+- **実機ブラウザ検証（Playwright + Headless Chrome + SwiftShader WebGL2）**:
+  - `dotnet publish -c Release -m:1 --no-restore -o /tmp/ot-pub`: **`EXIT=0`**
+  - **`webglErrors=0`**, **`nre=0`**, **`pageErrors=0`**
+  - **`audio={"state":"running","sampleRate":44100,"cachedBuffers":65,"activeVoices":1,"decoded":65,"played":17,"failed":0}`**（BGM・SE が実際に `playSound` 経由で複数ボイス同時再生されていることを確認）
+  - スクリーンショット: `docs/screenshots/08_player_count.png`（`Performance Mode` 決定後の `How many drummers take the stage?` 人数選択画面、`226 KB`）

@@ -44,6 +44,7 @@ internal sealed partial class CSoundDeviceWebAudio : ISoundDevice, CSound.IBrows
 	public long nBytesPerSec => 48000 * 4;
 
 	public void tCreateSound(string strFileName, CSound sound) {
+		sound.FileName = strFileName;
 		try {
 			if (File.Exists(strFileName)) {
 				byte[] data = File.ReadAllBytes(strFileName);
