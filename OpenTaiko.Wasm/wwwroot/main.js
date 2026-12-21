@@ -34,11 +34,7 @@ function isBootCritical(relPath) {
     if (sub.startsWith('Graphics/5_Game/') && !sub.slice('Graphics/5_Game/'.length).includes('/')) return true;
     if (sub.startsWith('Graphics/') && !sub.slice('Graphics/'.length).includes('/')) return true;
     if (sub.startsWith('Sounds/')) return true;
-    if (sub.startsWith('Modules/Lib/')) return true;
-    if (sub.startsWith('Modules/Stages/_boot/')) return true;
-    if (sub.startsWith('Modules/Stages/_title/')) return true;
-    if (sub.startsWith('Modules/Activities/')) return true;
-    if (sub.startsWith('Modules/Transitions/')) return true;
+    if (sub.startsWith('Modules/')) return true;
   }
   return false;
 }

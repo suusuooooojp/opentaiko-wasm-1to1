@@ -68,3 +68,20 @@
     - **`■ Lua Stage: regular_song_select (transition)`**
     - **`webglErrors=0`**, **`nre=0`**, **`pageErrors=0`**
 - **Next Immediate Target**: Diagnose why `regular_song_select` rendered black at `0.3ms/frame` (verify `song_select_core` `activate()` / `draw()` call path & `G.songList` content) and capture live Song Select → Difficulty → Gameplay (`CStage演奏ドラム画面`).
+
+## Checkpoint 13 — 曲選択・難易度選択（実 `.tja` 譜面読み込み・1:1 描画完了・検証済み）
+- **根本原因の特定と修正**:
+  - `OpenTaiko.Wasm/wwwroot/main.js` の `isBootCritical` に `Modules/Stages/regular_song_select/` が含まれておらず（`tier2-bg` も対象外）、`regular_song_select/Script.lua` が MEMFS に存在しなかったため黒画面になっていた。
+  - `if (sub.startsWith('Modules/')) return true;` に変更し、全スキン Lua モジュール（`2,095` ファイル / `205.1 MB`）を Tier 1 に含めた。
+- **実機ブラウザ検証（Playwright + Headless Chrome + SwiftShader WebGL2）**:
+  - 欠損していた原作 `0auBSQ/OpenTaiko@0291c8ed3617750fc1e6da79c18f6e8a3a56c31b` の `Songs/` 全 `39` ファイルを取得して配置（`4,388 / 4,388` マニフェスト完全一致）。
+  - `tier1-boot: 3018/3018 loaded (275.0 MB)` / `tier2-bg: 1291/1291 loaded (501.2 MB total, failedCount=0)`
+  - `曲データの検索を完了しました。[5曲5スコア]`（`1.055s`）
+  - **実機画面確認済み**:
+    - **`Select a Song!`**（`09_song_select.png`, `509 KB`）: `Katharsis (9C + Makotora Remix)`、ジャケット `Katharsis.png`、`Chart - Komi`、`BPM 111.111 (100-115.115)`、難易度アイコン `4 / 5 / 7 / 9`、`1P Beginner P1` ネームプレート、`Random Song (/)`、`[Tab] - Show shortcuts` が原作 1:1 で鮮明に描画。
+    - **`Select a Difficulty!`**（`10_song_list.png`, `751 KB`）: `Easy 4 / Normal 5 / Hard 7 / Extreme 9`、`Return to song select / Options / Customize!` が原作 1:1 で鮮明に描画。
+  - Web Audio API: `audio={"state":"running","sampleRate":44100,"cachedBuffers":136,"activeVoices":1,"decoded":136,"played":22,"failed":0}`
+  - `nre=0`, `pageErrors=0`（`webglErrors=2` は次回 `11_difficulty.png`/`12_gameplay.png` 検証時に発生元を特定予定）。
+- **次のターゲット（Checkpoint 14–15）**:
+  - 難易度決定 → 演奏画面（`CStage演奏ドラム画面`）の実機検証（ノーツ・スクロール・判定・コンボ・スコア・ゲージ・Web Audio 同期）。
+  - 演奏完了 → リザルト画面 → 曲選択復帰。
