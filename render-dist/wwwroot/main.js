@@ -32,7 +32,7 @@ function hideLoadingOverlay() {
   }
 }
 
-const CHART_META_EXTS = ['.tja', '.osu', '.bms', '.dtx', '.ini', '.json', '.png', '.jpg', '.jpeg', '.txt'];
+const CHART_META_EXTS = ['.tja', '.def', '.osu', '.bms', '.dtx', '.ini', '.json', '.png', '.jpg', '.jpeg', '.txt'];
 
 function isBootCritical(relPath) {
   if (relPath === 'Saves.db3' || relPath === 'CharaScript.lua') return true;
@@ -428,14 +428,21 @@ async function boot() {
       }
     }
 
-    window.addEventListener('resize', () => {
+    function syncCanvasResolution() {
       const rect = canvas.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
-        const w = Math.round(rect.width), h = Math.round(rect.height);
-        canvas.width = w; canvas.height = h;
-        prog.Resize(w, h);
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = Math.min(2560, Math.max(1280, Math.round(rect.width * dpr)));
+        const h = Math.min(1440, Math.max(720, Math.round(rect.height * dpr)));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+          prog.Resize(w, h);
+        }
       }
-    });
+    }
+    syncCanvasResolution();
+    window.addEventListener('resize', syncCanvasResolution);
 
     window.__opentaiko = {
       depsReport,

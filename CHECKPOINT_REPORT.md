@@ -229,3 +229,29 @@
   - **エラー状況**: **`webgl=0`**, **`nre=0`**, **`page=0`**, **`http404=0`**, **`audioFailed=0`**
   - スクリーンショット: `docs/screenshots/33_cp27_loading_progress.png`, `docs/screenshots/34_cp27_loaded_ready.png`
 
+## Checkpoint 28 — 公式同梱曲追加・HiDPI 画質改善・「1:1」表記削除・Gamepad 接続確認
+- **公式同梱曲のバンドル (`OpenTaiko-src/OpenTaiko/Songs/`, 47 ファイル / 45 MB)**:
+  - 上流 `0auBSQ/OpenTaiko` (`0291c8ed3617750fc1e6da79c18f6e8a3a56c31b`) の `Songs/`（`05 OpenTaiko Chapter V / 180 - Katharsis Remix`, `S1 Dan-i Dojo`, `S2 Taiko Towers`, `L2 Custom Charts`, `L3 Downloaded Songs`）をリポジトリへ同梱。
+  - `OpenTaiko.Wasm/wwwroot/main.js`: `CHART_META_EXTS` に **`.def`** (`box.def`) を追加し、ジャンルフォルダと曲リストを起動直後の Tier 1 で即認識可能に修正。
+  - `fs-manifest.json` を再生成し、`OpenTaiko.Wasm/wwwroot/`・`render-dist/wwwroot/` の両方へ同期（`884 dirs, 4,388 files, 605.5 MB`）。
+- **画質改善（HiDPI / DPR 対応）**:
+  - `OpenTaiko.Wasm/wwwroot/main.js`: `syncCanvasResolution()` を追加し、`window.devicePixelRatio`（上限 `2x` / 最大 `2560×1440`）に連動した実解像度で WebGL2 バックバッファを確保。起動直後と `resize` 時に `prog.Resize(w, h)` を呼び出し。
+  - `OpenTaiko.Wasm/wwwroot/index.html`: `canvas` の `max-width/height: 100%; object-fit: contain;` に調整。
+- **サイト内「1:1」表記の削除**:
+  - `OpenTaiko.Wasm/wwwroot/index.html`（`render-dist/wwwroot/` 同期済み）の `<title>`・`#hud`・`#loading-title` から `1:1` 表記を削除（`OpenTaiko WebAssembly` / `OpenTaiko WASM`）。
+- **実機 Chromium 検証 (`test_cp28.mjs`, `deviceScaleFactor: 2`, `CP28_RC=0`)**:
+  - `pageTitle="OpenTaiko WebAssembly"`, **`hasOneToOneInDom=false`**
+  - `canvasSize`: **`buffer="2560x1326"`** / `css="1280x633"`（2x HiDPI 確認）
+  - `songsInManifest`: **`katharsis=true`**, **`dan=true`**, **`tower=true`** (`4,388 files`)
+  - `tier1-boot`: `2441/2441 loaded (217.4 MB total)`
+  - `gamepadConnected=1`（`gamepadconnected` イベント検知確認）
+  - **エラー状況**: **`webgl=0`**, **`nre=0`**, **`page=0`**, **`http404=0`**, **`audioFailed=0`**, **`consoleErrors=[]`**
+  - スクリーンショット: `docs/screenshots/35_cp28_hidpi_boot.png`
+- **スキン変更 & 外部 URL 状況（正直な記載）**:
+  - OpenTaiko 本体は `System/<SkinName>/SkinConfig.ini` を配置すれば、設定画面（`Config` → `System` → `Skin`）からネイティブにスキン切替が可能。
+  - 指定された `https://ux.getuploader.com/haihusennyou2/download/12` は Cloudflare `error code: 1005` により本サンドボックスから取得不可のため未同梱。ダウンロードしたスキンフォルダを `OpenTaiko-src/OpenTaiko/System/` に追加して `scripts/generate-fs-manifest.py` を再実行すれば設定から選択可能。
+- **残課題（未完走）**:
+  - 2P / Gamepad / Touch での実譜面スコア・判定一致テスト
+  - Dan Dojo / Taiko Towers / AI Battle の実完走テスト
+
+
