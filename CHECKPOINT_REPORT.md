@@ -200,3 +200,20 @@
   - 本家デスクトップ OpenTaiko とのピクセル単位 1:1 比較
 
 
+
+## Checkpoint 26 — Config UI 実画面保存・リロード復元 & ハングル/CJK フォント実機検証
+- **実機 Chromium 検証 (`test_cp26_all.mjs` via `scripts/serve-render.mjs`, `CP26_2_RC=0`)**:
+  - **Language Select フォント検証**: `ResourceHanRoundedKR-*` の Tier 1 読み込みにより、`한국어 (Korean)` / `日本語 (Japanese)` / `Русский (Russian)` / `中文 (Chinese)` が文字化け（豆腐）なしで鮮明に描画されていることをスクリーンショットで確認。
+  - **Config UI 一貫テスト（設定変更 → 保存 → リロード復元）**:
+    - Title モードカルーセルから `Settings`（`ArrowLeft x3`）へ移動し、`Enter` で **`stage=Config`** (`CStageConfig`) に遷移成功 (`configUiEntered=true`)。
+    - サブメニュー内で設定を変更し、`Escape` で終了 → OpenTaiko 本体 (`CConfigIni.tExport`) が **`Config.ini`（`12,872` chars, `Version=0.7.0.28`）** を書き出し、`localStorage` へ自動保存 (**`configSaves=2`**)。
+    - ページリロード後:
+      - **`[persist] Restored Config.ini (12872 chars) from localStorage`** (**`configRestoredAfterReload=true`**)
+      - **`[persist] Restored Saves.db3 (122880 bytes) from IndexedDB`** (**`savesRestoredAfterReload=true`**)
+  - **エラー状況**: **`webgl=0`**, **`nre=0`**, **`page=0`**, **`http404=0`**, **`audioFailed=0`**, **`list=[]`**
+  - **Web Audio**: `state=running`, `sampleRate=44100`, `decoded=98`, `played=23`, **`failed=0`**
+  - **メモリ注記**: 起動直後は `wasmHeapBytes=193.3 MB` / `jsHeapUsedMB=296.3 MB` だが、Tier 2 バックグラウンドストリーミング完了後は `wasmHeapBytes=481.2 MB` / `jsHeapUsedMB=435.7 MB` まで増加（`ALLOW_MEMORY_GROWTH=1` により正常動作）。
+- **環境制約により未実施・部分完了の項目（正直な記載）**:
+  - Config UI 変更後のスクリーンショットファイル（`cp26_06_config_ui.png` 等）は検証直後の `/tmp` tmpfs リセットにより消失したため未コミット（リポジトリ本体は `/workspace/ot-doc` へ移行済み）。
+  - 2P / Gamepad / Touch での実譜面ノーツ判定テスト、および Dan Dojo / Taiko Towers / AI Battle の実完走テストは次工程。
+  - **本家デスクトップ OpenTaiko とのピクセル単位 1:1 比較**: 本環境はヘッドレス Linux クラウドコンテナのため、Windows/macOS デスクトップ版バイナリと並べてピクセル差分を取ることは不可（代替として `Open-World Memories` スキン実描画・座標・フォント・UI 構造の比較監査が必要）。
