@@ -29,3 +29,18 @@
 ## Checkpoint 12 (Input Hardening) — preventDefault & Blur Key Reset
 - Updated `OpenTaiko.Wasm/wwwroot/main.js` to call `e.preventDefault()` on navigation/gameplay keys (`ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Space`, `Tab`) and release all held keys on `window` `blur` to prevent stuck keys.
 - `node --check OpenTaiko.Wasm/wwwroot/main.js` passed.
+
+## Checkpoint 9 — StartUp → First-Run Wizard → Title Screen (完了・実機検証済み)
+- **実機ブラウザ検証（Playwright + Headless Chrome + SwiftShader WebGL2）**:
+  - `dotnet publish -c Release -m:1 -o /tmp/ot-pub`: **`EXIT=0`** (`dotnet.native.4x7qt86qnh.wasm` 11M)
+  - **`webglErrors=0`**, **`nre=0`**（`Notes_Arm.png` Tier 1 追加により `TextureLoader.LoadTexture()` の `NullReferenceException` 完全解消）, **`pageErrors=0`**
+  - Tier 1 アセットプリロード: `1,464 / 4,388` ファイル（`147.3 MB`）
+  - Web Audio API: `AudioContext` `running` (`44100 Hz`)、**`65` 個の実サウンドを `AudioBuffer` へデコード成功（失敗 `0`）**
+  - 実キー操作によるステージ遷移をすべて確認:
+    1. `02_language_select.png` — `System language`（`ArrowDown` + `Enter` で `English` 選択）
+    2. `03_after_language.png` — 初回起動 `Master Volume` ウィザード
+    3. `05_title.png` / `06_title_settled.png` — **`Press Enter to Start!`**（`frame=719`）
+    4. `07_title_after_enter.png` — **`OpenTaiko 0.7.0.28 / Open-World Memories V2.5: Shining Sky 0.7.0.2`** メインタイトルメニュー（`Performance Mode` / `The Fox Dojo` / `Survival Mode`、`309 KB`）
+- **次の修正対象（Checkpoint 11 / 13）**:
+  - `audio.played=0` の原因（`CSound.FileName` と `web-audio.js` `buffers` キーの一致、および `CSound.tPlayCore` 呼び出し確認）を調査して BGM・SE の実再生を確認。
+  - `Performance Mode` 選択 → 曲選択（`regular_song_select`）・実 `.tja` 譜面読み込み・演奏画面（Checkpoint 13–14）へ進む。
