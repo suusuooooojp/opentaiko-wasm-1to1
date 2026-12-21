@@ -89,8 +89,12 @@ function isBootCritical(relPath) {
   if (relPath === 'Saves.db3' || relPath === 'CharaScript.lua') return true;
   if (relPath.startsWith('Databases/')) return true;
   if (relPath.startsWith('Global/Modules/')) return true;
+  if (relPath.startsWith('Global/Characters/')) return true;
+  if (relPath.startsWith('Global/PuchiChara/')) return true;
+  if (relPath.startsWith('Global/HitSounds/')) return true;
   if (relPath === 'Lang/font.ttf' || relPath.startsWith('Lang/en/')) return true;
   if (relPath.startsWith('Lang/') && relPath.endsWith('/lang.json')) return true;
+  if (relPath.startsWith('Songs/05 OpenTaiko Chapter V/')) return true;
   if (relPath.startsWith('Songs/')) {
     const low = relPath.toLowerCase();
     return CHART_META_EXTS.some((ext) => low.endsWith(ext));
@@ -104,9 +108,12 @@ function isBootCritical(relPath) {
     if (sub.startsWith('Graphics/0_Startup/')) return true;
     if (sub.startsWith('Graphics/1_Title/')) return true;
     if (sub.startsWith('Graphics/2_Config/')) return true;
+    if (sub.startsWith('Graphics/3_DaniSelect/')) return true;
+    if (sub.startsWith('Graphics/8_TowerResult/')) return true;
     if (sub.startsWith('Graphics/5_Game/')) {
       const gsub = sub.slice('Graphics/5_Game/'.length);
       if (!gsub.includes('/')) return true;
+      if (gsub === '5_Background/Presets.json') return true;
       for (const d of [
         '3_Mob/',
         '4_CourseSymbol/',
@@ -224,32 +231,45 @@ function createAssetStreamer(FS, dataRoot, manifest) {
       return loadBatch(subset, concurrency, `prefix:${prefix}`);
     },
     startBackgroundStreaming: () => {
-      // Prioritize gameplay visuals & audio first so 5_Game renders completely right away
-      const priorityGame = [];
-      const rest = [];
+      // Prioritize strictly by player journey so no screen/background/song is ever black or silent
+      const p1GameCore = [];   // Normal bg + Dancers + AI/Dan bg
+      const p2Songs = [];      // Remaining bundled song audio (Dan-i Dojo, Taiko Towers)
+      const p3Results = [];    // Results screens + End animations
+      const p4Rest = [];       // Tower bg, SongSelect extras, OnlineLounge, CJK CN font, side modules
       for (const entry of allFiles) {
         const p = entry[0];
         if (loadedSet.has(p)) continue;
-        if (p.startsWith('System/Open-World Memories/Graphics/5_Game/')) {
-          priorityGame.push(entry);
+        if (
+          p.startsWith('System/Open-World Memories/Graphics/5_Game/5_Background/Normal/') ||
+          p.startsWith('System/Open-World Memories/Graphics/5_Game/2_Dancer/') ||
+          p.startsWith('System/Open-World Memories/Graphics/5_Game/5_Background/AI/') ||
+          p.startsWith('System/Open-World Memories/Graphics/5_Game/5_Background/Dan/')
+        ) {
+          p1GameCore.push(entry);
+        } else if (p.startsWith('Songs/')) {
+          p2Songs.push(entry);
         } else if (
-          p.startsWith('Songs/') ||
-          p.startsWith('Global/HitSounds/') ||
-          p.startsWith('System/Open-World Memories/Graphics/3_SongSelect/') ||
-          p.startsWith('System/Open-World Memories/Fonts/ResourceHanRoundedCN-') ||
           p.startsWith('System/Open-World Memories/Modules/ROActivities/results_regular/') ||
           p.startsWith('System/Open-World Memories/Modules/ROActivities/results_dan/') ||
+          p.startsWith('System/Open-World Memories/Graphics/5_Game/9_End/')
+        ) {
+          p3Results.push(entry);
+        } else if (
+          p.startsWith('System/Open-World Memories/Graphics/5_Game/') ||
+          p.startsWith('System/Open-World Memories/Graphics/3_SongSelect/') ||
+          p.startsWith('System/Open-World Memories/Graphics/12_OnlineLounge/') ||
+          p.startsWith('System/Open-World Memories/Fonts/ResourceHanRoundedCN-') ||
           p.startsWith('System/Open-World Memories/Modules/Stages/pagoda/') ||
           p.startsWith('System/Open-World Memories/Modules/Stages/secret_vault_rw/') ||
           p.startsWith('System/Open-World Memories/Modules/Stages/coin_shop/')
         ) {
-          rest.push(entry);
+          p4Rest.push(entry);
         }
       }
-      const tier2 = [...priorityGame, ...rest];
+      const tier2 = [...p1GameCore, ...p2Songs, ...p3Results, ...p4Rest];
       if (tier2.length === 0) return;
-      console.log(`[assets] Background streaming queued: ${tier2.length} files (${priorityGame.length} priority gameplay)`);
-      loadBatch(tier2, 4, 'tier2-bg');
+      console.log(`[assets] Background streaming queued: ${tier2.length} files (gameCore=${p1GameCore.length}, songs=${p2Songs.length}, results=${p3Results.length}, rest=${p4Rest.length})`);
+      loadBatch(tier2, 6, 'tier2-bg');
     },
     loadBootTier: (onProgress = null) => {
       const critical = allFiles.filter(([p]) => isBootCritical(p));
@@ -600,7 +620,12 @@ async function boot() {
     }
 
     window.addEventListener('keydown', (e) => {
-      if (isModalOpen()) return;
+      if (isModalOpen()) {
+        if (e.code === 'Escape' && skinCancelBtn && !skinCancelBtn.disabled) {
+          skinCancelBtn.click();
+        }
+        return;
+      }
       if (PREVENT_CODES.has(e.code)) e.preventDefault();
       if (e.repeat) return; // Prevent OS key-repeat double hits
       heldKeys.add(e.code);
@@ -695,6 +720,7 @@ async function boot() {
     }
     syncCanvasResolution();
     window.addEventListener('resize', syncCanvasResolution);
+    window.addEventListener('orientationchange', () => setTimeout(syncCanvasResolution, 150));
 
     window.__opentaiko = {
       depsReport,

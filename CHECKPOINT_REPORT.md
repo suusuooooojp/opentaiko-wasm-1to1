@@ -254,4 +254,29 @@
   - 2P / Gamepad / Touch での実譜面スコア・判定一致テスト
   - Dan Dojo / Taiko Towers / AI Battle の実完走テスト
 
+## Checkpoint 29 — HUD 非表示・PC 風ブートログ・iPad/スマホ 16:9 タッチ補正・設定画面スキンアップロード（commit `9d39de3`）
+- `#hud` を `display: none !important;` に変更。
+- グラデーション進捗バーを廃止し、黒背景・等幅フォントの `#boot-log` + `#boot-progress-line` に置き換え。
+- `main.js` に `getRenderedGameRect()` を追加し、レターボックス／ピラーボックスの黒帯を除いた 16:9 実描画領域内でタッチ座標を判定（`viewport-fit=cover` / `100dvh` 対応）。
+- `CConfigOptionBuilder.cs`（`Upload Skin...`）、`Program.cs`（`__opentaikoSkinUpload` / `RefreshAndSelectSkin()`）、`index.html` / `main.js`（MEMFS `System/<SkinName>/` インポートモーダル）を実装。
 
+## Checkpoint 30 — 演奏画面 BGM 欠落修正・アセット読み込み優先順位最適化・実機検証
+- **発見・修正した実バグ**:
+  1. **演奏画面で `Katharsis.ogg` が未読み込み (`File not found`) になり無音になる問題**:
+     - `main.js` の Tier 2 で `5_Game/`（186 MB）が先に並んでいたため、楽曲音声（`Songs/`）と打音（`Global/HitSounds/`）が後回しになっていた。
+     - **修正 (`OpenTaiko.Wasm/wwwroot/main.js` → `render-dist/wwwroot/main.js`)**:
+       - Tier 1 (`isBootCritical`) に `Songs/05 OpenTaiko Chapter V/` (4.6 MB)、`Global/HitSounds/` (9.2 MB)、`Global/Characters/`、`Global/PuchiChara/`、`Graphics/3_DaniSelect/`、`Graphics/8_TowerResult/`、`Graphics/5_Game/5_Background/Presets.json` を追加。
+       - Tier 2 (`startBackgroundStreaming`) をプレイヤー動線順に再編成: (1) `5_Background/Normal/` + `2_Dancer/` + `AI/` + `Dan/` → (2) 残りの `Songs/` 音声 → (3) `results_regular/` + `results_dan/` + `9_End/` → (4) `Tower/` + `3_SongSelect/` + `12_OnlineLounge/`（新規追加）+ `ResourceHanRoundedCN-` + 遅延モジュール。並列度を `4 → 6` に改善。
+  2. **スキンアップロードモーダルの `Escape` クローズ対応 & 端末回転時のキャンバス解像度再同期 (`orientationchange`)** を追加。
+- **実機 Chromium 検証 (`render-dist/wwwroot` via `scripts/serve-render.mjs`, `SwiftShader WebGL2`)**:
+  - `Katharsis.ogg` の `File not found` 解消、`decoded=111`, `played=39`, `activeVoices=1`, **`failed=0`**。
+  - `assets`: 演奏中盤までに `4,317 / 4,388` (`550.28 MB`) 読み込み完了（`failedCount=0`）。
+  - `#hud`: `display="none"`。
+  - `getRenderedGameRect()`: デスクトップ `1280×720` → `{0, 0, 1280, 720}`、iPad 4:3 `1024×768` → `{0, 96, 1024, 576}`（上下黒帯を正確に除外）。
+  - スキンアップロードモーダル: `hasUploadFn=true`, `modalOpen=true`, `modalClosedByEsc=true`。
+  - **エラー状況**: **`webglErrors=0`**, **`nre=0`**, **`pageErrors=0`**, **`http404=0`**, **`errors=[]`**。
+  - スクリーンショット: `docs/screenshots/39_cp30_gameplay_audio.png`, `40_cp30_gameplay_mid.png`, `41_cp30_pause.png`
+- **上流データ由来の既知警告（本家 OpenTaiko 同梱アセットと同一）**:
+  - `Global/Characters/00 - None/Portrait.png`（上流に PNG 同梱なし・`Metadata.json` のみ）
+  - `Graphics/5_Game/9_End/AllPerfect/bg.png`（上流 `Script.lua` が参照するがファイル自体が存在しない）
+  - `Sounds/Now loading.ogg` 等の一部任意スキン効果音（上流 `Open-World Memories` 未同梱）
