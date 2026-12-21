@@ -23,13 +23,52 @@ function setStatus(text, cls = '') {
   }
 }
 
+const bootStartMs = performance.now();
+const MAX_BOOT_LOG_LINES = 400;
+let bootOverlayActive = true;
+
+function formatBootTime() {
+  const s = ((performance.now() - bootStartMs) / 1000).toFixed(3);
+  return `[${s.padStart(7, ' ')}s]`;
+}
+
 function appendBootLog(text, cls = '') {
-  if (!bootLogEl) return;
+  if (!bootLogEl || !bootOverlayActive) return;
   const line = document.createElement('div');
   if (cls) line.className = cls;
-  line.textContent = text;
+  line.textContent = `${formatBootTime()} ${text}`;
   bootLogEl.appendChild(line);
+  while (bootLogEl.childElementCount > MAX_BOOT_LOG_LINES) {
+    bootLogEl.removeChild(bootLogEl.firstChild);
+  }
   bootLogEl.scrollTop = bootLogEl.scrollHeight;
+}
+
+// Mirror runtime console output (.NET, WebGL2, WebAudio, Skin, Lua, assets) into #boot-log during boot
+{
+  const origLog = console.log.bind(console);
+  const origWarn = console.warn.bind(console);
+  const origErr = console.error.bind(console);
+  const stringify = (args) =>
+    args
+      .map((a) => {
+        if (typeof a === 'string') return a;
+        if (a instanceof Error) return a.stack || a.message;
+        try { return JSON.stringify(a); } catch { return String(a); }
+      })
+      .join(' ');
+  console.log = (...args) => {
+    origLog(...args);
+    if (bootOverlayActive) appendBootLog(stringify(args), 'log-dim');
+  };
+  console.warn = (...args) => {
+    origWarn(...args);
+    if (bootOverlayActive) appendBootLog(`WARN: ${stringify(args)}`, 'log-warn');
+  };
+  console.error = (...args) => {
+    origErr(...args);
+    if (bootOverlayActive) appendBootLog(`ERR:  ${stringify(args)}`, 'log-err');
+  };
 }
 
 function setLoadingProgress(phase, pct, detail = '', file = '') {
@@ -44,6 +83,7 @@ function setLoadingProgress(phase, pct, detail = '', file = '') {
 }
 
 function hideLoadingOverlay() {
+  bootOverlayActive = false;
   if (loadingOverlay && !loadingOverlay.classList.contains('hidden')) {
     loadingOverlay.classList.add('hidden');
   }
@@ -306,6 +346,9 @@ async function mountGameData(FS, dataRoot) {
     const mb = (bytes / (1024 * 1024)).toFixed(1);
     setLoadingProgress('preload', pct, `${done}/${total} (${mb} MB)`, relPath);
     setStatus(`Preloading assets: ${done}/${total} (${mb} MB)`);
+    if (done % 25 === 0 || done === total) {
+      appendBootLog(`[fs] OK   ${String(done).padStart(4, ' ')}/${total} (${mb.padStart(5, ' ')} MB)  ${relPath}`, 'log-dim');
+    }
   });
   const s = streamer.getStats();
   appendBootLog(`[fs] Tier 1 ready: ${s.loadedFiles}/${s.totalFiles} files (${s.loadedMB.toFixed(1)} MB)`, 'log-ok');
@@ -453,6 +496,10 @@ async function boot() {
   try {
     appendBootLog('OpenTaiko WebAssembly Loader', 'log-ok');
     appendBootLog('----------------------------------------', 'log-dim');
+    appendBootLog(`[sys] Platform: ${navigator.platform || 'unknown'} | Lang: ${navigator.language || 'unknown'} | Cores: ${navigator.hardwareConcurrency || '?'}`, 'log-dim');
+    appendBootLog(`[sys] Viewport: ${window.innerWidth}x${window.innerHeight} | DPR: ${window.devicePixelRatio || 1} | COOP/COEP isolated: ${Boolean(window.crossOriginIsolated)}`, 'log-dim');
+    appendBootLog(`[sys] APIs: WebGL2=${typeof WebGL2RenderingContext !== 'undefined'} WebAudio=${typeof (window.AudioContext || window.webkitAudioContext) !== 'undefined'} IndexedDB=${'indexedDB' in window} Gamepad=${typeof navigator.getGamepads === 'function'}`, 'log-dim');
+    appendBootLog(`[sys] UA: ${navigator.userAgent}`, 'log-dim');
     appendBootLog('[rt] Loading .NET 10 browser-wasm runtime...', 'log-dim');
     setStatus('Loading .NET 10 runtime...');
     setLoadingProgress('runtime', 2, 'loading dotnet.js');
