@@ -1,4 +1,4 @@
-// Web Audio API bridge for OpenTaiko.Wasm (Checkpoint 11)
+// Web Audio API bridge for OpenTaiko.Wasm (Checkpoint 11 foundation)
 // Supports decoded AudioBuffer cache, multi-voice mixing, volume, playback rate,
 // pause/resume, seek, loop, output latency reporting, and user-gesture unlock.
 globalThis.opentaikoAudio = {
