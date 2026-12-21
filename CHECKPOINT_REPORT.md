@@ -172,3 +172,31 @@
     - **`webglErrors=0`**, **`nre=0`**, **`pageErrors=0`**, **`audioFailed=0`**, **`http404=0`**, **`consoleErrors=[]`**
     - 永続化確認: リロード前に `savesSaves=2`（`IndexedDB` 保存）、リロード後に **`[persist] Restored Saves.db3 (122880 bytes) from IndexedDB`** / **`savesRestored=true`** を実機確認。
 
+## Checkpoint 25 — Render 専用ビルド公開 & メモリ約50%削減 & 永続化/入力/ヘッダ実機監査
+- **Render 専用デプロイ構成**:
+  - `render.yaml`: Node.js Free プラン想定、`--max-old-space-size=192`、`/healthz` ヘルスチェック、ビルド済み `render-dist/wwwroot`（68 MB / 243 ファイル、`.gz`/`.br` 冗長ファイル除去済み）をそのまま配信するため Render 上での .NET ビルド不要。
+  - `scripts/serve-render.mjs`: ゼロ依存 HTTP サーバー（COOP/COEP/`CORP`、`application/wasm`、HTTP Range `206`、immutable キャッシュ、`/healthz`）。
+  - **発見・修正した実バグ**: 0 バイトファイル配信時に `end = stat.size - 1 = -1` となり `fs.createReadStream` が `ERR_OUT_OF_RANGE` でクラッシュする問題を修正。
+- **メモリ削減最適化（1:1 描画/ロジック維持）**:
+  - `OpenTaiko.Wasm/OpenTaiko.Wasm.csproj`: `INITIAL_MEMORY` `256 MB → 128 MB`、`STACK_SIZE` `8 MB → 4 MB`（`ALLOW_MEMORY_GROWTH=1` 維持）。
+  - `OpenTaiko.Wasm/wwwroot/main.js`: 起動時に不要な大型モジュール約 97 MB（`pagoda`, `secret_vault_rw`, `coin_shop`, `results_regular`, `results_dan`）を Tier 1 → Tier 2 バックグラウンドストリーミングへ移行し、並列 fetch 数を `16→8`（Tier 1）/ `4→2`（Tier 2）へ低減。
+  - **実測比較（Chromium `window.__opentaiko.getMemoryStats()`）**:
+    - `wasmHeapBytes`: `386.7 MB` → **`193.3 MB`**（**-50.0%**）
+    - `jsHeapUsedMB`: `556.0 MB` → **`296.3 MB`**（**-46.7%**）
+    - `tier1-boot`: `2423/2423` loaded (**`217.3 MB`**, `failedCount=0`)
+- **実機 Chromium 監査 (`test_render_and_audit.mjs` via `serve-render.mjs`, `AUDIT_RC=0`)**:
+  - Render サーバーヘッダ: `healthz="200 ok"`, `wasmMime="application/wasm"`, `coop="same-origin"`, `coep="require-corp"`, `rangeStatus=206`
+  - **`webgl=0`**, **`nre=0`**, **`page=0`**, **`http404=0`**, **`audioFailed=0`**, **`list=[]`**
+  - 永続化:
+    - `[persist] Restored Config.ini (54 chars) from localStorage` (**`configRestored=true`**)
+    - `[persist] Restored Saves.db3 (122880 bytes) from IndexedDB` (**`savesRestored=true`**)
+    - （※ `Config.ini` 自体は今回テストスクリプトで `localStorage` へシードして復元経路を実機確認。UI の Config 画面操作経由での書き出し確認は未実施。）
+  - 入力確認: 1P/2P キーボード送出 OK、`e.repeat` ガード OK、マルチタッチ 4 ゾーンタップ OK（`gamepadconnected` イベント未発火のためモック Gamepad の `getConnectedGamepads()` は 0）。
+  - スクリーンショット: `docs/screenshots/31_cp25_render_boot.png`, `docs/screenshots/32_cp25_after_reload.png`
+- **未実施・正直な残課題**:
+  - Config UI 画面での設定変更→保存→リロード検証（現在は `localStorage` 復元経路のみ検証）
+  - 2P / Gamepad / Touch での実譜面ノーツ判定テスト
+  - Dan Dojo / Taiko Towers / AI Battle の実完走テスト
+  - 本家デスクトップ OpenTaiko とのピクセル単位 1:1 比較
+
+

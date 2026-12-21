@@ -12,7 +12,7 @@
     <!-- Do not trim NLua / OpenTaiko reflection paths -->
     <PublishTrimmed>false</PublishTrimmed>
     <!-- Emscripten WebGL2 / GLES3 linker flags (do NOT override EXPORTED_RUNTIME_METHODS directly!) -->
-    <EmccExtraLDFlags>$(EmccExtraLDFlags) -sFULL_ES3=1 -sMAX_WEBGL_VERSION=2 -sMIN_WEBGL_VERSION=2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sSTACK_SIZE=8388608 -sSUPPORT_LONGJMP=wasm -sERROR_ON_UNDEFINED_SYMBOLS=0</EmccExtraLDFlags>
+    <EmccExtraLDFlags>$(EmccExtraLDFlags) -sFULL_ES3=1 -sMAX_WEBGL_VERSION=2 -sMIN_WEBGL_VERSION=2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=134217728 -sSTACK_SIZE=4194304 -sSUPPORT_LONGJMP=wasm -sERROR_ON_UNDEFINED_SYMBOLS=0</EmccExtraLDFlags>
     <WasmBuildNative>true</WasmBuildNative>
     <WasmEnableThreads>false</WasmEnableThreads>
     <WasmAllowUndefinedSymbols>true</WasmAllowUndefinedSymbols>

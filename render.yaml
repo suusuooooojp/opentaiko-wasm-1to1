@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: opentaiko-wasm-1to1
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: "echo 'Using pre-built render-dist/wwwroot (no .NET build required on Render)'"
+    startCommand: "node --max-old-space-size=192 scripts/serve-render.mjs"
+    healthCheckPath: /healthz
+    envVars:
+      - key: WWWROOT
+        value: ./render-dist/wwwroot
+      - key: DATA_ROOT
+        value: ./OpenTaiko-src/OpenTaiko
+      - key: NODE_ENV
+        value: production

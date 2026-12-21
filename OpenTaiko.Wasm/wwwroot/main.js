@@ -41,7 +41,18 @@ function isBootCritical(relPath) {
     if (sub.startsWith('Graphics/6_Result/') && !sub.slice('Graphics/6_Result/'.length).includes('/')) return true;
     if (sub.startsWith('Graphics/') && !sub.slice('Graphics/'.length).includes('/')) return true;
     if (sub.startsWith('Sounds/')) return true;
-    if (sub.startsWith('Modules/')) return true;
+    if (sub.startsWith('Modules/')) {
+      for (const deferred of [
+        'Modules/Stages/pagoda/',
+        'Modules/Stages/secret_vault_rw/',
+        'Modules/Stages/coin_shop/',
+        'Modules/ROActivities/results_regular/',
+        'Modules/ROActivities/results_dan/',
+      ]) {
+        if (sub.startsWith(deferred)) return false;
+      }
+      return true;
+    }
   }
   return false;
 }
@@ -122,15 +133,20 @@ function createAssetStreamer(FS, dataRoot, manifest) {
         if (p.startsWith('System/Open-World Memories/Graphics/3_SongSelect/')) return true;
         if (p.startsWith('System/Open-World Memories/Graphics/5_Game/')) return true;
         if (p.startsWith('System/Open-World Memories/Fonts/ResourceHanRoundedCN-')) return true;
+        if (p.startsWith('System/Open-World Memories/Modules/ROActivities/results_regular/')) return true;
+        if (p.startsWith('System/Open-World Memories/Modules/ROActivities/results_dan/')) return true;
+        if (p.startsWith('System/Open-World Memories/Modules/Stages/pagoda/')) return true;
+        if (p.startsWith('System/Open-World Memories/Modules/Stages/secret_vault_rw/')) return true;
+        if (p.startsWith('System/Open-World Memories/Modules/Stages/coin_shop/')) return true;
         return false;
       });
       if (tier2.length === 0) return;
       console.log(`[assets] Background streaming queued: ${tier2.length} files`);
-      loadBatch(tier2, 4, 'tier2-bg');
+      loadBatch(tier2, 2, 'tier2-bg');
     },
     loadBootTier: () => {
       const critical = allFiles.filter(([p]) => isBootCritical(p));
-      return loadBatch(critical, 16, 'tier1-boot');
+      return loadBatch(critical, 8, 'tier1-boot');
     },
   };
 }
