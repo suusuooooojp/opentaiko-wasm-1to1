@@ -20,8 +20,8 @@
 
   <ItemGroup>
     <EmccExportedRuntimeMethod Include="FS" />
-    <ProjectReference Include="..\..\OpenTaiko-src\FDK\FDK.csproj" />
-    <ProjectReference Include="..\..\OpenTaiko-src\OpenTaiko\OpenTaiko.csproj" AdditionalProperties="BuildingAsLibrary=true" />
+    <ProjectReference Include="..\OpenTaiko-src\FDK\FDK.csproj" />
+    <ProjectReference Include="..\OpenTaiko-src\OpenTaiko\OpenTaiko.csproj" AdditionalProperties="BuildingAsLibrary=true" />
   </ItemGroup>
 
   <ItemGroup>
@@ -42,10 +42,10 @@
 
   <!-- Suppress desktop-only native assets copied as Content by OpenTaiko.csproj -->
   <ItemGroup>
-    <Content Remove="..\..\OpenTaiko-src\OpenTaiko\Libs\**" />
-    <Content Remove="..\..\OpenTaiko-src\OpenTaiko\FFmpeg\**" />
-    <None Remove="..\..\OpenTaiko-src\OpenTaiko\Libs\**" />
-    <None Remove="..\..\OpenTaiko-src\OpenTaiko\FFmpeg\**" />
+    <Content Remove="..\OpenTaiko-src\OpenTaiko\Libs\**" />
+    <Content Remove="..\OpenTaiko-src\OpenTaiko\FFmpeg\**" />
+    <None Remove="..\OpenTaiko-src\OpenTaiko\Libs\**" />
+    <None Remove="..\OpenTaiko-src\OpenTaiko\FFmpeg\**" />
   </ItemGroup>
 
   <!-- Remove LightningDB's unrecognized liblmdb.wasm; we statically link liblmdb.a built with Emscripten 3.1.56 -->
