@@ -85,3 +85,28 @@
 - **次のターゲット（Checkpoint 14–15）**:
   - 難易度決定 → 演奏画面（`CStage演奏ドラム画面`）の実機検証（ノーツ・スクロール・判定・コンボ・スコア・ゲージ・Web Audio 同期）。
   - 演奏完了 → リザルト画面 → 曲選択復帰。
+
+## Checkpoint 14 — 実演奏画面（`CStagePlayDrumsScreen`）1:1 動作・リアルタイム描画・音声再生完了（commit `a90831c`）
+- **根本原因の特定と修正**:
+  1. `OpenTaiko-src/OpenTaiko/src/Stages/07.Game/CStagePlayScreenCommon.cs`: `OpenTaiko.HttpEventReporter!.` を `?.` に変更（3 箇所、ブラウザ無効時の `NullReferenceException` 解消）。
+  2. `OpenTaiko-src/FDK/src/03.Sound/CSound.cs`: `RemoveBassSoundFromMixer` / `AddBassSoundFromMixerCore` に `!this.IsBassSound` ガードを追加（`System.DllNotFoundException: bassmix` 解消）。
+  3. `OpenTaiko-src/FDK/src/04.Graphics/CTexture.Streaming.cs`: `tQueueAsyncTexture` で `OperatingSystem.IsBrowser()` 時に `false` を返し、単一スレッド WASM での `Task.Run` / `ManualResetEventSlim` デッドロックを回避（インライン decode+upload へフォールバック）。
+  4. `OpenTaiko-src/OpenTaiko/src/Songs/CTja.cs`: `InsertEndOfChartChips` 呼び出しに `&& cwav.rSound[i]!.TotalPlayTime > 0` ガードを追加（Web Audio 非同期デコード前に `t=0.0ms` へ偽の `0xFF` 終了チップが挿入され、演奏開始直後に `Results` へ飛ぶ問題を解消）。
+  5. `OpenTaiko.Wasm/wwwroot/main.js`: `Graphics/5_Game/` の必須 HUD/レーン/太鼓/ゲージ/音符/判定/エフェクト/風船/フッター/コース/Mod アイコン各サブディレクトリと `Graphics/6_Result/` トップレベル PNG を Tier 1 に追加。
+- **実機ブラウザ検証（Playwright + Headless Chrome + SwiftShader WebGL2）**:
+  - `Katharsis (9C + Makotora Remix)` `Easy 4`（`361 chips`, `endChip=FF@109573.2`, `BPM=111.111`）で実時間演奏を確認。
+  - `docs/screenshots/12_easy_selected.png`: 難易度選択（`Easy 4`）。
+  - `docs/screenshots/13_song_loading.png`: 曲読み込み画面（`Katharsis (9C + Makotora Remix) — 9C + Makotora`）。
+  - `docs/screenshots/14_gameplay.png` (`frame=739 stage=Game`) & `docs/screenshots/15_gameplay_playing.png` (`frame=814 stage=Game`): ノーツ（`Don` / `KAT!` / `Fuseroll`）・スクロール・判定枠・太鼓・ゲージ・スコア・`Easy` バッジ・`1P Beginner P1`・背景・ダンサーが原作 1:1 で動作。
+  - `docs/screenshots/16_mod_select.png`: `Mod Select` ダイアログの鮮明な描画を確認。
+  - 初期テストで `Results` 画面（`score: 200`, `Good! 0 / OK 0 / Bad 8 / Rolls 2`）への遷移・描画も確認済み。
+  - Web Audio API: `audio={"state":"running","sampleRate":44100,"cachedBuffers":146,"activeVoices":1,"decoded":146,"played":25,"failed":0}`。
+
+## Checkpoint 15 — WebGL2 エラーゼロ化・`songlist.db` / `LoudnessMetadataScanner` 警告解消（commit `20799f7`）
+- **修正内容**:
+  1. `OpenTaiko-src/FDK/src/04.Graphics/CTexture.cs`: `SetTextureWrapMode` で WebGL2 非対応の `TextureWrapMode.ClampToBorder` を `TextureWrapMode.ClampToEdge` にマップ（最後の `WebGL: INVALID_ENUM: texParameter: invalid parameter` 2 件を解消）。
+  2. `OpenTaiko-src/OpenTaiko/src/Stages/02.Title/CEnumSongs.cs`: `ComputeSchemaSignature` の `MD5.HashData` をブラウザ時は FNV-1a 64-bit ハッシュに切り替え（`songlist.db` 出力時の `Cryptography_UnknownHashAlgorithm, MD5` を解消）。
+  3. `OpenTaiko-src/FDK/src/03.Sound/LoudnessMetadataScanner.cs`: `IsBs1770GainAvailable` で `OperatingSystem.IsBrowser()` 時に `false` を返却（`Process_PlatformNotSupported` エラーを解消）。
+- **実機ブラウザ検証結果**:
+  - StartUp → Language Select → Volume → Title → Mode Select → Player Count → Song Select → Difficulty Select → Mod Select → Song Loading → Live Gameplay の全フローで **`webglErrors=0`**, **`nre=0`**, **`pageErrors=0`**, **`audio.failed=0`** を達成。
+  - `songlist.db への出力を完了しました。`（エラー・警告なし）。
