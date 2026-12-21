@@ -1,4 +1,4 @@
-﻿using System.Collections.ObjectModel;
+using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using FDK.BassMixExtension;
@@ -39,6 +39,25 @@ public class CSound : IDisposable {
 	private static readonly Lufs DefaultGain = new Lufs(0.0); // expected volume before applying any adjustments
 
 	public readonly ESoundGroup SoundGroup;
+
+	/// <summary>Optional Web Audio backend injected by OpenTaiko.Wasm on browser-wasm.</summary>
+	public interface IBrowserSoundBackend {
+		int Play(string key, double volume, bool loop, double startOffsetSec, double rate);
+		void Stop(int voiceId);
+		void Pause(int voiceId);
+		void Resume(int voiceId);
+		void SetVolume(int voiceId, double volume);
+		double GetPositionSec(int voiceId);
+		int GetDurationMs(string key);
+		bool IsPlaying(int voiceId);
+		void DisposeKey(string key);
+	}
+	public static IBrowserSoundBackend? BrowserBackend { get; set; }
+	private int _browserVoiceId = -1;
+	private double _browserOffsetSec = 0.0;
+	private double _browserVolume = 1.0;
+	private bool _browserLoop = false;
+	private bool _browserPaused = false;
 
 	#region [ DTXMania用拡張 ]
 
@@ -263,8 +282,12 @@ public class CSound : IDisposable {
 
 	private Lufs lufsVolume {
 		set {
+			var dbVolume = LufsToLogarithmicVolume(value).Clamp(0, 1);
+			_browserVolume = dbVolume;
+			if (BrowserBackend != null && _browserVoiceId >= 0) {
+				BrowserBackend.SetVolume(_browserVoiceId, dbVolume);
+			}
 			if (this.IsBassSound) {
-				var dbVolume = LufsToLogarithmicVolume(value).Clamp(0, 1);
 				Bass.ChannelSetAttribute(this._hBassStream, ChannelAttribute.Volume, (float)dbVolume);
 				Bass.ChannelSetAttribute(this._hTempoStream, ChannelAttribute.Volume, (float)dbVolume);
 			}
@@ -389,6 +412,9 @@ public class CSound : IDisposable {
 	}
 	public bool IsPaused {
 		get {
+			if (BrowserBackend != null) {
+				return _browserPaused || this.PauseCount > 0;
+			}
 			if (this.IsBassSound) {
 				if (this.hMixer == NoMixerHandle) {
 					return Bass.ChannelIsActive(this.hBassStream) == PlaybackState.Paused;
@@ -403,6 +429,9 @@ public class CSound : IDisposable {
 	}
 	public bool IsPlaying {
 		get {
+			if (BrowserBackend != null) {
+				return _browserVoiceId >= 0 && !_browserPaused && BrowserBackend.IsPlaying(_browserVoiceId);
+			}
 			if (this.hMixer == NoMixerHandle) {
 				return Bass.ChannelIsActive(this.hBassStream) == PlaybackState.Playing;
 			}
@@ -418,6 +447,10 @@ public class CSound : IDisposable {
 		get {
 			if (this.PauseCount > 0)
 				return false; // paused in middle
+			if (BrowserBackend != null) {
+				if (_browserPaused) return false;
+				return _browserVoiceId < 0 || !BrowserBackend.IsPlaying(_browserVoiceId);
+			}
 			if (!this.IsBassSound)
 				return true;
 			if (this.hMixer == NoMixerHandle) {
@@ -500,6 +533,22 @@ public class CSound : IDisposable {
 		SoundStopCapture?.Invoke(this, msFrameworkTime ?? Game.dbTimeMs);
 		SoundPlayCapture?.Invoke(this, msFrameworkTime ?? Game.dbTimeMs);
 		this.SetLoop(bLoop);
+		if (BrowserBackend != null && !string.IsNullOrEmpty(this.FileName)) {
+			_browserLoop = bLoop;
+			if (_browserPaused && _browserVoiceId >= 0) {
+				_browserPaused = false;
+				BrowserBackend.Resume(_browserVoiceId);
+				return;
+			}
+			if (_browserVoiceId >= 0) {
+				BrowserBackend.Stop(_browserVoiceId);
+				_browserVoiceId = -1;
+			}
+			_browserPaused = false;
+			double rate = Math.Max(0.25, Math.Min(4.0, _Frequency * _PlaySpeed));
+			_browserVoiceId = BrowserBackend.Play(this.FileName, _browserVolume, bLoop, _browserOffsetSec, rate);
+			return;
+		}
 		if (this.IsBassSound)           // BASSサウンド時のループ処理は、t再生を開始する()側に実装。ここでは「bループする」は未使用。
 		{
 			if (this.hMixer == NoMixerHandle) {
@@ -541,6 +590,24 @@ public class CSound : IDisposable {
 	}
 	private void tStop(bool pause, double? msFrameworkTime = null) {
 		SoundStopCapture?.Invoke(this, msFrameworkTime ?? Game.dbTimeMs);
+		if (BrowserBackend != null) {
+			if (_browserVoiceId >= 0) {
+				if (pause) {
+					_browserOffsetSec = BrowserBackend.GetPositionSec(_browserVoiceId);
+					BrowserBackend.Pause(_browserVoiceId);
+					_browserPaused = true;
+				} else {
+					BrowserBackend.Stop(_browserVoiceId);
+					_browserVoiceId = -1;
+					_browserPaused = false;
+					_browserOffsetSec = 0.0;
+				}
+			} else {
+				_browserPaused = pause;
+			}
+			this.PauseCount = 0;
+			return;
+		}
 		if (this.IsBassSound) {
 			if (this.hMixer == NoMixerHandle) {
 				Bass.ChannelPause(this.hBassStream);
@@ -558,6 +625,10 @@ public class CSound : IDisposable {
 
 	public void tSetPositionToBegin() {
 		if (this.IsUserStream) return;
+		if (BrowserBackend != null) {
+			_browserOffsetSec = 0.0;
+			return;
+		}
 		if (this.IsBassSound) {
 			if (this.hMixer == NoMixerHandle) {
 				Bass.ChannelSetPosition(this.hBassStream, 0);
@@ -569,6 +640,15 @@ public class CSound : IDisposable {
 	}
 	public void tSetPosition(long positionMs) {
 		if (this.IsUserStream) return;
+		if (BrowserBackend != null) {
+			_browserOffsetSec = Math.Max(0.0, positionMs * this.Frequency * this.PlaySpeed / 1000.0);
+			if (_browserVoiceId >= 0 && !_browserPaused && !string.IsNullOrEmpty(this.FileName)) {
+				BrowserBackend.Stop(_browserVoiceId);
+				double rate = Math.Max(0.25, Math.Min(4.0, _Frequency * _PlaySpeed));
+				_browserVoiceId = BrowserBackend.Play(this.FileName, _browserVolume, _browserLoop, _browserOffsetSec, rate);
+			}
+			return;
+		}
 		if (this.IsBassSound) {
 			// A stream that has a mixer but is not plugged into it cannot be seeked through the mixer, and it
 			// does not need to be: AddBassSoundFromMixer rewinds it when it next starts. This is the normal
@@ -598,12 +678,18 @@ public class CSound : IDisposable {
 	/// <summary>Playback position on the play-timer timeline in ms — the inverse of tSetPositonToBegin's
 	/// mapping (source seconds ÷ (Frequency × PlaySpeed)). Returns -1 when unavailable.</summary>
 	public long tGetPositionWallTimeMs() {
+		if (BrowserBackend != null) {
+			double posSec = _browserVoiceId >= 0 ? BrowserBackend.GetPositionSec(_browserVoiceId) : _browserOffsetSec;
+			double denom = this.Frequency * this.PlaySpeed;
+			if (denom <= 0.0) return -1;
+			return (long)(1000.0 * posSec / denom);
+		}
 		if (!this.IsBassSound) return -1;
 		long posByte = BassMix.ChannelGetPosition(this.hBassStream);
 		if (posByte < 0) return -1;
-		double denom = this.Frequency * this.PlaySpeed;
-		if (denom <= 0.0) return -1;
-		return (long)(1000.0 * Bass.ChannelBytes2Seconds(this.hBassStream, posByte) / denom);
+		double denom2 = this.Frequency * this.PlaySpeed;
+		if (denom2 <= 0.0) return -1;
+		return (long)(1000.0 * Bass.ChannelBytes2Seconds(this.hBassStream, posByte) / denom2);
 	}
 
 	/// <summary>
@@ -612,6 +698,12 @@ public class CSound : IDisposable {
 	/// <param name="positionByte"></param>
 	/// <param name="positionMs"></param>
 	public void tGetPlayPosition(out long positionByte, out double positionMs) {
+		if (BrowserBackend != null) {
+			double posSec = _browserVoiceId >= 0 ? BrowserBackend.GetPositionSec(_browserVoiceId) : _browserOffsetSec;
+			positionMs = posSec * 1000.0;
+			positionByte = (long)(posSec * 48000 * 4);
+			return;
+		}
 		if (this.IsBassSound) {
 			positionByte = this.hMixer == NoMixerHandle
 				? Bass.ChannelGetPosition(this.hBassStream)

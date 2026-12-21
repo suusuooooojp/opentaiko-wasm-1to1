@@ -19,3 +19,13 @@
 - **Root Cause Fixed**: Including `Graphics/5_Game/*.png` (`Notes_Arm.png`, `SENotes.png`, `Bar.png`, `Bar_Branch.png`, `Judge_Meter.png`, etc.) in Tier 1 resolves the `NullReferenceException` in `TextureLoader.LoadTexture()` at `Init_Game_Notes_Arm_Configs`.
 - **Web Audio Bridge (Checkpoint 11)**: Upgraded `OpenTaiko.Wasm/wwwroot/js/web-audio.js` with decoded `AudioBuffer` caching, multi-voice mixing, `playSound`, `stopVoice`, `pauseVoice`, `resumeVoice`, `setVoiceVolume`, `getVoicePositionSec`, `getSoundDurationMs`, `disposeSound`, `getStats`, and automatic user-gesture `AudioContext.resume()` unlock (`pointerdown`, `touchstart`, `keydown`).
 - **Verification**: Captured `docs/screenshots/02_language_select.png` and `docs/screenshots/03_after_language.png` via headless Chromium + Playwright.
+
+## Checkpoint 11 (Full Wiring) — CSound ↔ Web Audio API Backend
+- Added `CSound.IBrowserSoundBackend` interface and static `BrowserBackend` hook in `OpenTaiko-src/FDK/src/03.Sound/CSound.cs` (zero desktop/Android/iOS behavior changes).
+- Implemented `CSound.IBrowserSoundBackend` in `OpenTaiko.Wasm/CSoundDeviceWebAudio.cs` with `[JSImport]` bindings to `globalThis.opentaikoAudio.{playSound,stopVoice,pauseVoice,resumeVoice,setVoiceVolume,getVoicePositionSec,getSoundDurationMs,isVoicePlaying,disposeSound}`.
+- Wired `lufsVolume`, `IsPaused`, `IsPlaying`, `IsFinishedPlaying`, `tPlayCore`, `tStop`, `tSetPositionToBegin`, `tSetPosition`, `tGetPositionWallTimeMs`, and `tGetPlayPosition` to Web Audio API.
+- Audio buffers stay cached across stops so drum hits (`don`/`ka`) replay with zero decode latency.
+
+## Checkpoint 12 (Input Hardening) — preventDefault & Blur Key Reset
+- Updated `OpenTaiko.Wasm/wwwroot/main.js` to call `e.preventDefault()` on navigation/gameplay keys (`ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `Space`, `Tab`) and release all held keys on `window` `blur` to prevent stuck keys.
+- `node --check OpenTaiko.Wasm/wwwroot/main.js` passed.

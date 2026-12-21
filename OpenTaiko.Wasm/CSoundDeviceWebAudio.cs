@@ -5,17 +5,18 @@ using ManagedBass;
 namespace OpenTaiko.Wasm;
 
 /// <summary>
-/// Browser Web Audio API implementation of FDK's ISoundDevice.
-/// Synchronizes master volume and device timing directly with Web Audio AudioContext.
+/// Browser Web Audio API implementation of FDK's ISoundDevice and CSound.IBrowserSoundBackend.
+/// Synchronizes master volume, per-voice playback, pause/resume, seek, and device timing directly with Web Audio AudioContext.
 /// </summary>
 [System.Runtime.Versioning.SupportedOSPlatform("browser")]
-internal sealed partial class CSoundDeviceWebAudio : ISoundDevice {
+internal sealed partial class CSoundDeviceWebAudio : ISoundDevice, CSound.IBrowserSoundBackend {
 	private int _masterVolume = 100;
 	private bool _disposed;
 
 	public CSoundDeviceWebAudio() {
 		SystemTimer = new CTimer(CTimer.TimerType.GameTimeReal);
 		InitAudioContext();
+		CSound.BrowserBackend = this;
 	}
 
 	public ESoundDeviceType SoundDeviceType => ESoundDeviceType.Bass;
@@ -57,9 +58,23 @@ internal sealed partial class CSoundDeviceWebAudio : ISoundDevice {
 		// Video audio streams are disabled when FFmpeg is unavailable in browser-wasm.
 	}
 
+	// CSound.IBrowserSoundBackend implementation
+	int CSound.IBrowserSoundBackend.Play(string key, double volume, bool loop, double startOffsetSec, double rate)
+		=> PlaySoundJs(key, volume, loop, startOffsetSec, rate);
+
+	void CSound.IBrowserSoundBackend.Stop(int voiceId) => StopVoiceJs(voiceId);
+	void CSound.IBrowserSoundBackend.Pause(int voiceId) => PauseVoiceJs(voiceId);
+	void CSound.IBrowserSoundBackend.Resume(int voiceId) => ResumeVoiceJs(voiceId);
+	void CSound.IBrowserSoundBackend.SetVolume(int voiceId, double volume) => SetVoiceVolumeJs(voiceId, volume);
+	double CSound.IBrowserSoundBackend.GetPositionSec(int voiceId) => GetVoicePositionSecJs(voiceId);
+	int CSound.IBrowserSoundBackend.GetDurationMs(string key) => GetSoundDurationMsJs(key);
+	bool CSound.IBrowserSoundBackend.IsPlaying(int voiceId) => IsVoicePlayingJs(voiceId);
+	void CSound.IBrowserSoundBackend.DisposeKey(string key) => DisposeSoundJs(key);
+
 	public void Dispose() {
 		if (_disposed) return;
 		_disposed = true;
+		if (ReferenceEquals(CSound.BrowserBackend, this)) CSound.BrowserBackend = null;
 		try { CloseAudioContext(); } catch { }
 		SystemTimer.Dispose();
 	}
@@ -84,4 +99,31 @@ internal sealed partial class CSoundDeviceWebAudio : ISoundDevice {
 
 	[JSImport("globalThis.opentaikoAudio.preloadSound")]
 	internal static partial void PreloadSound(string key, byte[] bytes);
+
+	[JSImport("globalThis.opentaikoAudio.playSound")]
+	internal static partial int PlaySoundJs(string key, double volume, bool loop, double startOffsetSec, double rate);
+
+	[JSImport("globalThis.opentaikoAudio.stopVoice")]
+	internal static partial void StopVoiceJs(int voiceId);
+
+	[JSImport("globalThis.opentaikoAudio.pauseVoice")]
+	internal static partial void PauseVoiceJs(int voiceId);
+
+	[JSImport("globalThis.opentaikoAudio.resumeVoice")]
+	internal static partial void ResumeVoiceJs(int voiceId);
+
+	[JSImport("globalThis.opentaikoAudio.setVoiceVolume")]
+	internal static partial void SetVoiceVolumeJs(int voiceId, double volume);
+
+	[JSImport("globalThis.opentaikoAudio.getVoicePositionSec")]
+	internal static partial double GetVoicePositionSecJs(int voiceId);
+
+	[JSImport("globalThis.opentaikoAudio.getSoundDurationMs")]
+	internal static partial int GetSoundDurationMsJs(string key);
+
+	[JSImport("globalThis.opentaikoAudio.isVoicePlaying")]
+	internal static partial bool IsVoicePlayingJs(int voiceId);
+
+	[JSImport("globalThis.opentaikoAudio.disposeSound")]
+	internal static partial void DisposeSoundJs(string key);
 }

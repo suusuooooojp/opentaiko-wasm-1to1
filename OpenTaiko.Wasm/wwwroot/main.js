@@ -182,8 +182,21 @@ async function boot() {
       getAudioStats: () => globalThis.opentaikoAudio ? globalThis.opentaikoAudio.getStats() : null,
     };
 
-    window.addEventListener('keydown', (e) => { prog.OnKeyEvent(e.code, true); });
-    window.addEventListener('keyup', (e) => { prog.OnKeyEvent(e.code, false); });
+    const PREVENT_CODES = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab']);
+    const heldKeys = new Set();
+    window.addEventListener('keydown', (e) => {
+      if (PREVENT_CODES.has(e.code)) e.preventDefault();
+      heldKeys.add(e.code);
+      prog.OnKeyEvent(e.code, true);
+    });
+    window.addEventListener('keyup', (e) => {
+      heldKeys.delete(e.code);
+      prog.OnKeyEvent(e.code, false);
+    });
+    window.addEventListener('blur', () => {
+      for (const code of heldKeys) prog.OnKeyEvent(code, false);
+      heldKeys.clear();
+    });
     window.addEventListener('resize', () => {
       const rect = canvas.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
