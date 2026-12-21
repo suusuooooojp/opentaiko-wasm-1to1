@@ -42,11 +42,13 @@ public class CSound : IDisposable {
 
 	/// <summary>Optional Web Audio backend injected by OpenTaiko.Wasm on browser-wasm.</summary>
 	public interface IBrowserSoundBackend {
-		int Play(string key, double volume, bool loop, double startOffsetSec, double rate);
+		int Play(string key, double volume, bool loop, double startOffsetSec, double rate, double pan = 0.0);
 		void Stop(int voiceId);
 		void Pause(int voiceId);
 		void Resume(int voiceId);
 		void SetVolume(int voiceId, double volume);
+		void SetPan(int voiceId, double pan);
+		void SetRate(int voiceId, double rate);
 		double GetPositionSec(int voiceId);
 		int GetDurationMs(string key);
 		bool IsPlaying(int voiceId);
@@ -56,18 +58,39 @@ public class CSound : IDisposable {
 	private int _browserVoiceId = -1;
 	private double _browserOffsetSec = 0.0;
 	private double _browserVolume = 1.0;
+	private double _browserPan = 0.0;
 	private bool _browserLoop = false;
 	private bool _browserPaused = false;
+	private double _dbTotalPlayTime;
+	private int _totalPlayTime;
 
 	#region [ DTXMania用拡張 ]
 
 	public double dbTotalPlayTime {
-		get;
-		private set;
+		get {
+			if (_dbTotalPlayTime <= 0 && BrowserBackend != null && !string.IsNullOrEmpty(this.FileName)) {
+				int ms = BrowserBackend.GetDurationMs(this.FileName);
+				if (ms > 0) {
+					_dbTotalPlayTime = ms;
+					_totalPlayTime = ms;
+				}
+			}
+			return _dbTotalPlayTime;
+		}
+		private set { _dbTotalPlayTime = value; }
 	}
 	public int TotalPlayTime {
-		get;
-		private set;
+		get {
+			if (_totalPlayTime <= 0 && BrowserBackend != null && !string.IsNullOrEmpty(this.FileName)) {
+				int ms = BrowserBackend.GetDurationMs(this.FileName);
+				if (ms > 0) {
+					_dbTotalPlayTime = ms;
+					_totalPlayTime = ms;
+				}
+			}
+			return _totalPlayTime;
+		}
+		private set { _totalPlayTime = value; }
 	}
 	public int SoundBufferSize      // 取りあえず0固定★★★★★★★★★★★★★★★★★★★★
 	{
@@ -85,6 +108,9 @@ public class CSound : IDisposable {
 		set {
 			if (_Frequency != value) {
 				_Frequency = value;
+				if (BrowserBackend != null && _browserVoiceId >= 0) {
+					BrowserBackend.SetRate(_browserVoiceId, Math.Max(0.25, Math.Min(4.0, _Frequency * _PlaySpeed)));
+				}
 				if (IsBassSound) {
 					Bass.ChannelSetAttribute(this.hBassStream, ChannelAttribute.Frequency, (float)(_Frequency * _PlaySpeed * nOriginalFrequency));
 				}
@@ -111,6 +137,9 @@ public class CSound : IDisposable {
 	private void SetSpeed(double value) {
 		_PlaySpeed = value;
 		IsNormalSpeed = (_PlaySpeed == 1.000f);
+		if (BrowserBackend != null && _browserVoiceId >= 0) {
+			BrowserBackend.SetRate(_browserVoiceId, Math.Max(0.25, Math.Min(4.0, _Frequency * _PlaySpeed)));
+		}
 		if (IsBassSound) {
 			if (_hTempoStream != 0 && !this.IsNormalSpeed)  // 再生速度がx1.000のときは、TempoStreamを用いないようにして高速化する
 			{
@@ -143,6 +172,9 @@ public class CSound : IDisposable {
 	public void SetSpeedWhilePlaying(double speed) {
 		_PlaySpeed = speed;
 		IsNormalSpeed = (speed == 1.000);
+		if (BrowserBackend != null && _browserVoiceId >= 0) {
+			BrowserBackend.SetRate(_browserVoiceId, Math.Max(0.25, Math.Min(4.0, _Frequency * _PlaySpeed)));
+		}
 		if (IsBassSound && nOriginalFrequency != 0) {
 			// Find which stream is actually connected to the mixer and apply there.
 			// IsUserStream: the speed on the stream that is in the mixer: tempo (pitch kept) when the tempo stream is there, the sample rate otherwise
@@ -283,9 +315,10 @@ public class CSound : IDisposable {
 	private Lufs lufsVolume {
 		set {
 			var dbVolume = LufsToLogarithmicVolume(value).Clamp(0, 1);
-			_browserVolume = dbVolume;
+			// Web Audio GainNode expects linear amplitude, not BASS logarithmic curve (0..1 = -100..0 dB).
+			_browserVolume = value.ToDouble() <= -100.0 ? 0.0 : LufsToLinear(value).Clamp(0, 1);
 			if (BrowserBackend != null && _browserVoiceId >= 0) {
-				BrowserBackend.SetVolume(_browserVoiceId, dbVolume);
+				BrowserBackend.SetVolume(_browserVoiceId, _browserVolume);
 			}
 			if (this.IsBassSound) {
 				Bass.ChannelSetAttribute(this._hBassStream, ChannelAttribute.Volume, (float)dbVolume);
@@ -299,6 +332,9 @@ public class CSound : IDisposable {
 	/// </summary>
 	public float SoundPosition {
 		get {
+			if (BrowserBackend != null) {
+				return (float)(_browserPan * 100.0);
+			}
 			if (this.IsBassSound) {
 				float fPosition = 0.0f;
 				if (!Bass.ChannelGetAttribute(this.hBassStream, ChannelAttribute.Pan, out fPosition))
@@ -309,10 +345,12 @@ public class CSound : IDisposable {
 			return -9999;
 		}
 		set {
+			float fPosition = Math.Min(Math.Max(value, -100), 100) / 100.0f;  // -100～100 → -1.0～1.0
+			_browserPan = fPosition;
+			if (BrowserBackend != null && _browserVoiceId >= 0) {
+				BrowserBackend.SetPan(_browserVoiceId, _browserPan);
+			}
 			if (this.IsBassSound) {
-				float fPosition = Math.Min(Math.Max(value, -100), 100) / 100.0f;  // -100～100 → -1.0～1.0
-																			//var nodes = new BASS_MIXER_NODE[ 1 ] { new BASS_MIXER_NODE( 0, f位置 ) };
-																			//BassMix.BASS_Mixer_ChannelSetEnvelope( this.hBassStream, BASSMIXEnvelope.BASS_MIXER_ENV_PAN, nodes );
 				Bass.ChannelSetAttribute(this.hBassStream, ChannelAttribute.Pan, fPosition);
 			}
 		}
@@ -546,7 +584,7 @@ public class CSound : IDisposable {
 			}
 			_browserPaused = false;
 			double rate = Math.Max(0.25, Math.Min(4.0, _Frequency * _PlaySpeed));
-			_browserVoiceId = BrowserBackend.Play(this.FileName, _browserVolume, bLoop, _browserOffsetSec, rate);
+			_browserVoiceId = BrowserBackend.Play(this.FileName, _browserVolume, bLoop, _browserOffsetSec, rate, _browserPan);
 			return;
 		}
 		if (this.IsBassSound)           // BASSサウンド時のループ処理は、t再生を開始する()側に実装。ここでは「bループする」は未使用。
@@ -626,6 +664,11 @@ public class CSound : IDisposable {
 	public void tSetPositionToBegin() {
 		if (this.IsUserStream) return;
 		if (BrowserBackend != null) {
+			if (_browserVoiceId >= 0) {
+				BrowserBackend.Stop(_browserVoiceId);
+				_browserVoiceId = -1;
+			}
+			_browserPaused = false;
 			_browserOffsetSec = 0.0;
 			return;
 		}
@@ -645,7 +688,7 @@ public class CSound : IDisposable {
 			if (_browserVoiceId >= 0 && !_browserPaused && !string.IsNullOrEmpty(this.FileName)) {
 				BrowserBackend.Stop(_browserVoiceId);
 				double rate = Math.Max(0.25, Math.Min(4.0, _Frequency * _PlaySpeed));
-				_browserVoiceId = BrowserBackend.Play(this.FileName, _browserVolume, _browserLoop, _browserOffsetSec, rate);
+				_browserVoiceId = BrowserBackend.Play(this.FileName, _browserVolume, _browserLoop, _browserOffsetSec, rate, _browserPan);
 			}
 			return;
 		}

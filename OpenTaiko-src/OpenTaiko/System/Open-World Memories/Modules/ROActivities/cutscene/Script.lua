@@ -34,8 +34,15 @@ local function openVideo(i)
     video = nil
     index = i
     if i > #paths then return end
-    video = VIDEO:CreateVideoFromAbsolutePath(paths[i], true)
-    video:Start()
+    local ok, v = pcall(function() return VIDEO:CreateVideoFromAbsolutePath(paths[i], true) end)
+    if ok and v ~= nil then
+        video = v
+        local okStart = pcall(function() video:Start() end)
+        if not okStart then
+            pcall(function() video:Dispose() end)
+            video = nil
+        end
+    end
 end
 
 -- all videos done: hand back now or after the fade

@@ -60,13 +60,15 @@ internal sealed partial class CSoundDeviceWebAudio : ISoundDevice, CSound.IBrows
 	}
 
 	// CSound.IBrowserSoundBackend implementation
-	int CSound.IBrowserSoundBackend.Play(string key, double volume, bool loop, double startOffsetSec, double rate)
-		=> PlaySoundJs(key, volume, loop, startOffsetSec, rate);
+	int CSound.IBrowserSoundBackend.Play(string key, double volume, bool loop, double startOffsetSec, double rate, double pan)
+		=> PlaySoundJs(key, volume, loop, startOffsetSec, rate, pan);
 
 	void CSound.IBrowserSoundBackend.Stop(int voiceId) => StopVoiceJs(voiceId);
 	void CSound.IBrowserSoundBackend.Pause(int voiceId) => PauseVoiceJs(voiceId);
 	void CSound.IBrowserSoundBackend.Resume(int voiceId) => ResumeVoiceJs(voiceId);
 	void CSound.IBrowserSoundBackend.SetVolume(int voiceId, double volume) => SetVoiceVolumeJs(voiceId, volume);
+	void CSound.IBrowserSoundBackend.SetPan(int voiceId, double pan) => SetVoicePanJs(voiceId, pan);
+	void CSound.IBrowserSoundBackend.SetRate(int voiceId, double rate) => SetVoiceRateJs(voiceId, rate);
 	double CSound.IBrowserSoundBackend.GetPositionSec(int voiceId) => GetVoicePositionSecJs(voiceId);
 	int CSound.IBrowserSoundBackend.GetDurationMs(string key) => GetSoundDurationMsJs(key);
 	bool CSound.IBrowserSoundBackend.IsPlaying(int voiceId) => IsVoicePlayingJs(voiceId);
@@ -102,7 +104,7 @@ internal sealed partial class CSoundDeviceWebAudio : ISoundDevice, CSound.IBrows
 	internal static partial void PreloadSound(string key, byte[] bytes);
 
 	[JSImport("globalThis.opentaikoAudio.playSound")]
-	internal static partial int PlaySoundJs(string key, double volume, bool loop, double startOffsetSec, double rate);
+	internal static partial int PlaySoundJs(string key, double volume, bool loop, double startOffsetSec, double rate, double pan);
 
 	[JSImport("globalThis.opentaikoAudio.stopVoice")]
 	internal static partial void StopVoiceJs(int voiceId);
@@ -115,6 +117,12 @@ internal sealed partial class CSoundDeviceWebAudio : ISoundDevice, CSound.IBrows
 
 	[JSImport("globalThis.opentaikoAudio.setVoiceVolume")]
 	internal static partial void SetVoiceVolumeJs(int voiceId, double volume);
+
+	[JSImport("globalThis.opentaikoAudio.setVoicePan")]
+	internal static partial void SetVoicePanJs(int voiceId, double pan);
+
+	[JSImport("globalThis.opentaikoAudio.setVoiceRate")]
+	internal static partial void SetVoiceRateJs(int voiceId, double rate);
 
 	[JSImport("globalThis.opentaikoAudio.getVoicePositionSec")]
 	internal static partial double GetVoicePositionSecJs(int voiceId);

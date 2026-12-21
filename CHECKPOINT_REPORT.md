@@ -293,3 +293,28 @@
   - **`hudDisplay="none"`**、**`getRenderedGameRect()`** `1280×577` → `{ left: 127, top: 0, w: 1026, h: 577, aspect: 1.7778 }`（黒帯除外の 16:9 領域）。
   - **`katharsisMissing=False`**、Web Audio: `state=running`, `decoded=98`, `played=45`, **`failed=0`**。
   - **エラー状況**: **`exceptions=0`**, **`httpErrors=0`**。
+
+## Checkpoint 33 — 本家比較による深層バグ監査 & 修正（`CSound` / `CSoundDeviceWebAudio` / `web-audio.js` / `cutscene`）
+- **発見・修正した実バグ（6 件）**:
+  1. **`CSound.TotalPlayTime` / `dbTotalPlayTime` がブラウザで常に `0` (`OpenTaiko-src/FDK/src/03.Sound/CSound.cs`)**:
+     - `IBrowserSoundBackend.GetDurationMs` が実装済みだったにもかかわらず `CSound.cs` から一度も呼ばれていなかった。
+     - 影響: `LuaSound.GetDurationMs()`（選曲プレビュー `song_select_core/navigation.lua`・`my_room/jukebox.lua`）、`CTja.cs` 曲長判定（`706` / `783` / `4514` 行）がすべて `0` を返していた。
+     - 修正: `_totalPlayTime <= 0` / `_dbTotalPlayTime <= 0` の場合に `BrowserBackend.GetDurationMs(this.FileName)` を返すよう修正。
+  2. **`CSound.SoundPosition`（ステレオパンニング）がブラウザで未接続 (`CSound.cs` / `CSoundDeviceWebAudio.cs`)**:
+     - `get` が `-9999` を返し、`set` が何もしなかった。
+     - 修正: `SetPan` を `IBrowserSoundBackend` / `CSoundDeviceWebAudio` に追加し、`SoundPosition` と `Play(..., pan)` 経由で `web-audio.js` の `StereoPannerNode` へ接続。
+  3. **`CSound.lufsVolume` の音量カーブ不一致 (`CSound.cs`)**:
+     - BASS 用の対数カーブ値（`-100..0 dB` → `0..1`）を Web Audio のリニア `GainNode.gain.value` にそのまま渡していたため、低音量設定（例: `-40 dB` → `0.60`）が本家より大幅に大きくなっていた。
+     - 修正: `_browserVolume` に `LufsToLinear(value).Clamp(0, 1)` を使用し、本家 BASS と dB 単位で一致させた。
+  4. **`CSound.tSetPositionToBegin()` が再生中/一時停止中の Web Audio ボイスを停止しない (`CSound.cs`)**:
+     - 修正: `_browserVoiceId >= 0` の場合は `Stop()` して `_browserVoiceId = -1` / `_browserPaused = false` にリセットし、次回再生時に確実に先頭から開始するよう修正。
+  5. **`Frequency` / `PlaySpeed` 変更が再生中の Web Audio ボイスに反映されない (`CSound.cs` / `CSoundDeviceWebAudio.cs` / `web-audio.js`)**:
+     - 修正: `web-audio.js` に再生位置ドリフト補正付きの `setVoiceRate(voiceId, rate)` を追加し、`Frequency.set` / `SetSpeed` / `SetSpeedWhilePlaying` から呼び出すよう接続。
+  6. **`cutscene/Script.lua` の動画デコード未ガード (`Modules/ROActivities/cutscene/Script.lua`)**:
+     - `VIDEO:CreateVideoFromAbsolutePath` / `video:Start()` を `pcall` で保護し、ブラウザ（FFmpeg なし）でカットシーン動画を開いた際のエラー・黒画面待機を回避。
+     - `fs-manifest.json` を再生成して `OpenTaiko.Wasm/wwwroot/` と `render-dist/wwwroot/` へ同期。
+- **検証結果**:
+  - `node --check OpenTaiko.Wasm/wwwroot/js/web-audio.js`: OK
+  - 単体テスト: `WEB_AUDIO_CP33_UNIT_TEST_OK { startedAtOffset: 2, lastRate: 2, lastPan: -0.5 }`
+  - **注記（正直な記載）**: 本コンテナに `.NET 10 SDK` が未導入のため、`CSound.cs` / `CSoundDeviceWebAudio.cs` の変更はソース反映済み（`render-dist/wwwroot/_framework/*.wasm` への反映には次回 `.NET 10 browser-wasm` 再ビルドが必要）。`web-audio.js`・`cutscene/Script.lua`・`fs-manifest.json` は即座に `render-dist/wwwroot/` へ反映済み。
+

@@ -239,6 +239,28 @@ globalThis.opentaikoAudio = {
     if (v.panner) v.panner.pan.value = v.pan;
   },
 
+  setVoiceRate(voiceId, rate) {
+    const v = this.voices.get(voiceId);
+    if (!v || !this.ctx) return;
+    const newRate = Math.max(0.25, Math.min(4.0, rate || 1.0));
+    if (Math.abs(newRate - v.rate) < 1e-6) return;
+    // Preserve accurate playback position across rate changes
+    if (!v.paused) {
+      if (v.isPending) {
+        const elapsed = v.pendingSince != null ? Math.max(0, this.ctx.currentTime - v.pendingSince) : 0;
+        v.offsetSec = Math.max(0, v.offsetSec + elapsed * v.rate);
+        v.pendingSince = this.ctx.currentTime;
+      } else {
+        v.offsetSec = this.getVoicePositionSec(voiceId);
+        v.startedAt = this.ctx.currentTime;
+      }
+    }
+    v.rate = newRate;
+    if (v.src && v.src.playbackRate) {
+      v.src.playbackRate.value = newRate;
+    }
+  },
+
   getVoicePositionSec(voiceId) {
     const v = this.voices.get(voiceId);
     if (!v || !this.ctx) return 0;
