@@ -1,4 +1,4 @@
-﻿using System.Collections.Concurrent;
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
@@ -119,6 +119,16 @@ internal class CSongManager {
 
 	// Uppercase-hex SHA1 of a chart file, used as the cache key alongside its path.
 	private static string TjaHash(string filePath) {
+		if (OperatingSystem.IsBrowser()) {
+			byte[] data = File.ReadAllBytes(filePath);
+			ulong h1 = 14695981039346656037UL;
+			ulong h2 = 1099511628211UL ^ 0x9e3779b97f4a7c15UL;
+			foreach (byte b in data) {
+				h1 = (h1 ^ b) * 1099511628211UL;
+				h2 = (h2 ^ (ulong)(b + 17)) * 14029467366897019727UL;
+			}
+			return $"{h1:X16}{h2:X16}";
+		}
 		using SHA1 sha = SHA1.Create();
 		using var fs = File.OpenRead(filePath);
 		return Convert.ToHexString(sha.ComputeHash(fs));
@@ -137,6 +147,10 @@ internal class CSongManager {
 	/// this phase instead of sitting at 0%.
 	/// </summary>
 	public void PreparseTjaCharts(IEnumerable<string> roots) {
+		if (OperatingSystem.IsBrowser()) {
+			_preparsed = null;
+			return;
+		}
 		var paths = new List<string>();
 		int nonTja = 0;
 		foreach (string root in roots) {

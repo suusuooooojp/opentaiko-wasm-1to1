@@ -53,3 +53,18 @@
   - **`webglErrors=0`**, **`nre=0`**, **`pageErrors=0`**
   - **`audio={"state":"running","sampleRate":44100,"cachedBuffers":65,"activeVoices":1,"decoded":65,"played":17,"failed":0}`**（BGM・SE が実際に `playSound` 経由で複数ボイス同時再生されていることを確認）
   - スクリーンショット: `docs/screenshots/08_player_count.png`（`Performance Mode` 決定後の `How many drummers take the stage?` 人数選択画面、`226 KB`）
+
+## Checkpoint 13 (In Progress) — Real Chart Enumeration (`[5曲5スコア]`) & `Parallel.ForEach` Fix
+- **Root Cause Fixed**:
+  - `OpenTaiko-src/OpenTaiko/src/Songs/CSongManager.cs` `PreparseTjaCharts` called `Parallel.ForEach` and mutated `Thread.Priority`, causing a hard Mono WASM abort (`mini-wasm.c:676`) when real `.tja` files were present. Guarded with `if (OperatingSystem.IsBrowser()) { _preparsed = null; return; }` so the serial tree build parses every `.tja` cleanly.
+  - `CSongManager.TjaHash` called `SHA1.Create()`, which is unsupported on browser-wasm. Replaced with browser-safe FNV-1a hex digest under `OperatingSystem.IsBrowser()`.
+- **Verification**:
+  - Restored all 39 missing real `0auBSQ/OpenTaiko@0291c8ed3617750fc1e6da79c18f6e8a3a56c31b` `Songs/` files locally (`4,388 / 4,388` manifest files present, `Other missing: 0`).
+  - `dotnet publish -c Release -m:1 --no-restore -o /tmp/ot-pub`: **`EXIT=0`**
+  - Headless Chrome (`SwiftShader WebGL2`):
+    - **`tier1-boot: 1476/1476 loaded (149.4 MB)`**
+    - **`tier2-bg: 1291/1291 loaded (375.5 MB total, failedCount=0)`**
+    - **`曲データの検索を完了しました。[5曲5スコア]`** (`1.055s`)
+    - **`■ Lua Stage: regular_song_select (transition)`**
+    - **`webglErrors=0`**, **`nre=0`**, **`pageErrors=0`**
+- **Next Immediate Target**: Diagnose why `regular_song_select` rendered black at `0.3ms/frame` (verify `song_select_core` `activate()` / `draw()` call path & `G.songList` content) and capture live Song Select → Difficulty → Gameplay (`CStage演奏ドラム画面`).
