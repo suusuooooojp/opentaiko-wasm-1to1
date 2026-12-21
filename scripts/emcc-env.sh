@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-export DOTNET_ROOT="${DOTNET_ROOT:-/root/.dotnet}"
+export DOTNET_ROOT="${DOTNET_ROOT:-/workspace/.dotnet}"
 export PATH="$DOTNET_ROOT:$PATH"
 
 SDK_ROOT="$(ls -d "$DOTNET_ROOT"/packs/Microsoft.NET.Runtime.Emscripten.3.1.56.Sdk.linux-x64/*/tools | sort -V | tail -n 1)"

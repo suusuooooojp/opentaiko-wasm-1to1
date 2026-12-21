@@ -80,8 +80,9 @@ public static partial class Program {
 
 		// 2. LMDB
 		try {
-			string ver = LightningDB.Native.Lmdb.mdb_version(out int maj, out int min, out int pat);
-			results.Add($"lmdb=OK({maj}.{min}.{pat})");
+			nint verPtr = LightningDB.Native.Lmdb.mdb_version(out int maj, out int min, out int pat);
+			string? ver = Marshal.PtrToStringUTF8(verPtr);
+			results.Add($"lmdb=OK({maj}.{min}.{pat} {ver})");
 		} catch (Exception ex) {
 			results.Add($"lmdb=ERR({ex.GetType().Name}:{ex.Message})");
 		}
@@ -195,7 +196,8 @@ public static partial class Program {
 
 			_frameCount++;
 			if (_frameCount == 1 || _frameCount == 60) {
-				Console.WriteLine($"[OpenTaiko.Wasm] Rendered frame #{_frameCount} (stage={global::OpenTaiko.OpenTaiko.rCurrentStage?.eStageID})");
+				string stage = global::OpenTaiko.OpenTaiko.rCurrentStage?.eStageID.ToString() ?? "None";
+				Console.WriteLine($"[OpenTaiko.Wasm] Rendered frame #{_frameCount} (stage={stage})");
 			}
 		} catch (Exception ex) {
 			_initFailed = true;

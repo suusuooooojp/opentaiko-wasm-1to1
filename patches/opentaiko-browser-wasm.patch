@@ -53,7 +53,7 @@ index b858623..3b29810 100644
  			// Run() is a no-op; the host calls InitWithExternalContext() then RenderHostedFrame() each frame.
  			return;
 diff --git a/FDK/src/03.Sound/SoundManager.cs b/FDK/src/03.Sound/SoundManager.cs
-index c66f616..800a84f 100644
+index c66f616..44baac1 100644
 --- a/FDK/src/03.Sound/SoundManager.cs
 +++ b/FDK/src/03.Sound/SoundManager.cs
 @@ -273,7 +273,7 @@ public class SoundManager   // : CSound
@@ -81,7 +81,7 @@ index c66f616..800a84f 100644
  	private const double DeviceChangeSettleMs = 400;
  	private static ManagedBass.Wasapi.WasapiNotifyProcedure? notifyProc;   // referenced for as long as BASSWASAPI may call it
  	private static long deviceChangeTick = -1;   // Environment.TickCount64 of the last change; -1: none pending
-+	public static Func<ISoundDevice>? BrowserSoundDeviceFactory;
++	internal static Func<ISoundDevice>? BrowserSoundDeviceFactory;
  	private static ESoundDeviceType requestedDeviceType = ESoundDeviceType.Unknown;
  
  	private static void WatchOutputDevices() {

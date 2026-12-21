@@ -12,7 +12,7 @@
     <!-- Do not trim NLua / OpenTaiko reflection paths -->
     <PublishTrimmed>false</PublishTrimmed>
     <!-- Emscripten WebGL2 / GLES3 linker flags -->
-    <EmccExtraLDFlags>$(EmccExtraLDFlags) -sFULL_ES3=1 -sMAX_WEBGL_VERSION=2 -sMIN_WEBGL_VERSION=2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sSTACK_SIZE=8388608 -sEXPORTED_RUNTIME_METHODS=FS,cwrap,ccall -sERROR_ON_UNDEFINED_SYMBOLS=0</EmccExtraLDFlags>
+    <EmccExtraLDFlags>$(EmccExtraLDFlags) -sFULL_ES3=1 -sMAX_WEBGL_VERSION=2 -sMIN_WEBGL_VERSION=2 -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sSTACK_SIZE=8388608 -sSUPPORT_LONGJMP=wasm -sEXPORTED_RUNTIME_METHODS=FS,cwrap,ccall -sERROR_ON_UNDEFINED_SYMBOLS=0</EmccExtraLDFlags>
     <WasmBuildNative>true</WasmBuildNative>
     <WasmEnableThreads>false</WasmEnableThreads>
     <WasmAllowUndefinedSymbols>true</WasmAllowUndefinedSymbols>
@@ -28,11 +28,11 @@
     <PackageReference Include="HarfBuzzSharp.NativeAssets.WebAssembly" Version="7.3.0.2" />
   </ItemGroup>
 
-  <!-- Native static libraries compiled with .NET 10's Emscripten 3.1.56 -->
+  <!-- Native static libraries compiled with .NET 10's Emscripten 3.1.56
+       (e_sqlite3.a is already provided by SQLitePCLRaw.lib.e_sqlite3 2.1.13 for browser-wasm) -->
   <ItemGroup>
     <NativeFileReference Include="..\native\lib\liblua54.a" />
     <NativeFileReference Include="..\native\lib\liblmdb.a" />
-    <NativeFileReference Include="..\native\lib\libe_sqlite3.a" />
     <NativeFileReference Include="..\native\webgl2_bridge.c" />
   </ItemGroup>
 
@@ -43,4 +43,24 @@
     <None Remove="..\..\OpenTaiko-src\OpenTaiko\Libs\**" />
     <None Remove="..\..\OpenTaiko-src\OpenTaiko\FFmpeg\**" />
   </ItemGroup>
+
+  <!-- Remove LightningDB's unrecognized liblmdb.wasm; we statically link liblmdb.a built with Emscripten 3.1.56 -->
+  <Target Name="_StripStrayNativeWasmAssets" AfterTargets="ResolvePackageAssets;ResolveWasmOutputs" BeforeTargets="_GenerateBuildWasmBootJson;_GeneratePublishWasmBootJson;_AddWasmStaticWebAssets">
+    <ItemGroup>
+      <NativeCopyLocalItems Remove="@(NativeCopyLocalItems)" Condition="'%(Filename)%(Extension)' == 'liblmdb.wasm'" />
+      <RuntimeCopyLocalItems Remove="@(RuntimeCopyLocalItems)" Condition="'%(Filename)%(Extension)' == 'liblmdb.wasm'" />
+      <ReferenceCopyLocalPaths Remove="@(ReferenceCopyLocalPaths)" Condition="'%(Filename)%(Extension)' == 'liblmdb.wasm'" />
+      <WasmStaticWebAsset Remove="@(WasmStaticWebAsset)" Condition="$([System.String]::Copy('%(Identity)').Contains('liblmdb.wasm'))" />
+      <StaticWebAsset Remove="@(StaticWebAsset)" Condition="$([System.String]::Copy('%(Identity)').Contains('liblmdb.wasm'))" />
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(Identity)').Contains('liblmdb.wasm'))" />
+    </ItemGroup>
+  </Target>
+
+  <!-- Register static native libs for P/Invoke table gen and skip unused desktop-only assemblies (SDL, ALSA) -->
+  <Target Name="_ConfigureWasmPInvokeScan" BeforeTargets="_GenerateManagedToNative">
+    <ItemGroup>
+      <_WasmPInvokeModules Include="__Internal;lua54;liblua54;lmdb;liblmdb;e_sqlite3;libe_sqlite3" />
+      <_WasmAssembliesInternal Remove="@(_WasmAssembliesInternal)" Condition="'%(Filename)' == 'Silk.NET.SDL' Or '%(Filename)' == 'AlsaSharp' Or '%(Filename)' == 'Silk.NET.GLFW'" />
+    </ItemGroup>
+  </Target>
 </Project>

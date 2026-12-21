@@ -8,12 +8,13 @@ namespace OpenTaiko.Wasm;
 /// Browser Web Audio API implementation of FDK's ISoundDevice.
 /// Synchronizes master volume and device timing directly with Web Audio AudioContext.
 /// </summary>
+[System.Runtime.Versioning.SupportedOSPlatform("browser")]
 internal sealed partial class CSoundDeviceWebAudio : ISoundDevice {
 	private int _masterVolume = 100;
 	private bool _disposed;
 
 	public CSoundDeviceWebAudio() {
-		SystemTimer = new CTimer(CTimer.TimerType.MultiMedia);
+		SystemTimer = new CTimer(CTimer.TimerType.GameTimeReal);
 		InitAudioContext();
 	}
 

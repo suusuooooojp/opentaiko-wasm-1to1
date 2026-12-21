@@ -33,7 +33,7 @@ if [ ! -f "$LIB_DIR/liblua54.a" ]; then
       lua|luac|onelua) continue ;;
     esac
     obj="$BUILD_DIR/lua54/${base}.o"
-    "$EMCC" -O2 -fPIC -DLUA_USE_POSIX -DLUA_COMPAT_5_3 -c "$f" -o "$obj"
+    "$EMCC" -O2 -fPIC -fwasm-exceptions -msimd128 -DLUA_USE_POSIX -DLUA_COMPAT_5_3 -c "$f" -o "$obj"
     OBJS="$OBJS $obj"
   done
   "$EMAR" rcs "$LIB_DIR/liblua54.a" $OBJS
