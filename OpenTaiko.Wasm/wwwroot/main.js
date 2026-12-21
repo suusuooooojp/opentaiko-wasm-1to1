@@ -5,9 +5,31 @@ const depsEl = document.getElementById('deps');
 const statsEl = document.getElementById('stats');
 const canvas = document.getElementById('canvas');
 
+const loadingOverlay = document.getElementById('loading-overlay');
+const loadingPhaseEl = document.getElementById('loading-phase');
+const loadingBarFillEl = document.getElementById('loading-bar-fill');
+const loadingDetailEl = document.getElementById('loading-detail');
+const loadingFileEl = document.getElementById('loading-file');
+
 function setStatus(text, cls = '') {
   statusEl.textContent = text;
   statusEl.className = cls;
+}
+
+function setLoadingProgress(phase, pct, detail = '', file = '') {
+  if (loadingPhaseEl && phase) loadingPhaseEl.textContent = phase;
+  if (loadingBarFillEl && typeof pct === 'number') {
+    const clamped = Math.max(0, Math.min(100, pct));
+    loadingBarFillEl.style.width = `${clamped.toFixed(1)}%`;
+  }
+  if (loadingDetailEl) loadingDetailEl.textContent = detail;
+  if (loadingFileEl) loadingFileEl.textContent = file;
+}
+
+function hideLoadingOverlay() {
+  if (loadingOverlay && !loadingOverlay.classList.contains('hidden')) {
+    loadingOverlay.classList.add('hidden');
+  }
 }
 
 const CHART_META_EXTS = ['.tja', '.osu', '.bms', '.dtx', '.ini', '.json', '.png', '.jpg', '.jpeg', '.txt'];
@@ -97,13 +119,18 @@ function createAssetStreamer(FS, dataRoot, manifest) {
     return p;
   }
 
-  async function loadBatch(entries, concurrency = 12, label = '') {
-    let idx = 0, ok = 0;
+  async function loadBatch(entries, concurrency = 12, label = '', onProgress = null) {
+    let idx = 0, ok = 0, done = 0;
+    const total = entries.length || 1;
     async function worker() {
       while (idx < entries.length) {
         const i = idx++;
         const [relPath] = entries[i];
         if (await fetchAndWrite(relPath)) ok++;
+        done++;
+        if (onProgress && (done % 10 === 0 || done === entries.length)) {
+          onProgress(done, total, totalBytes, relPath);
+        }
       }
     }
     await Promise.all(Array.from({ length: concurrency }, worker));
@@ -144,15 +171,16 @@ function createAssetStreamer(FS, dataRoot, manifest) {
       console.log(`[assets] Background streaming queued: ${tier2.length} files`);
       loadBatch(tier2, 2, 'tier2-bg');
     },
-    loadBootTier: () => {
+    loadBootTier: (onProgress = null) => {
       const critical = allFiles.filter(([p]) => isBootCritical(p));
-      return loadBatch(critical, 8, 'tier1-boot');
+      return loadBatch(critical, 8, 'tier1-boot', onProgress);
     },
   };
 }
 
 async function mountGameData(FS, dataRoot) {
   setStatus('Loading OpenTaiko game data manifest...');
+  setLoadingProgress('Loading asset manifest...', 5, '5%');
   let resp;
   try { resp = await fetch('./fs-manifest.json'); }
   catch (e) { console.warn('[boot] fs-manifest.json fetch failed:', e); return null; }
@@ -162,7 +190,13 @@ async function mountGameData(FS, dataRoot) {
   const streamer = createAssetStreamer(FS, dataRoot, manifest);
   window.__opentaikoAssets = streamer;
   setStatus('Preloading core OpenTaiko assets...');
-  await streamer.loadBootTier();
+  setLoadingProgress('Preloading core assets...', 8, '0 / ... files');
+  await streamer.loadBootTier((done, total, bytes, relPath) => {
+    const pct = 8 + (done / total) * 82;
+    const mb = (bytes / (1024 * 1024)).toFixed(1);
+    setLoadingProgress('Preloading core OpenTaiko assets...', pct, `${Math.round(pct)}% — ${done}/${total} files (${mb} MB)`, relPath);
+    setStatus(`Preloading assets: ${done}/${total} (${mb} MB)`);
+  });
   const s = streamer.getStats();
   console.log(`[boot] Preloaded ${s.loadedFiles}/${s.totalFiles} tier1 assets (${s.loadedMB.toFixed(1)} MB) into ${dataRoot}`);
   return streamer;
@@ -278,9 +312,15 @@ async function boot() {
     await restorePersistentFiles();
 
     setStatus('Initializing OpenTaiko WebGL2 engine...');
+    setLoadingProgress('Initializing WebGL2 & Lua engine...', 94, '94% — Starting OpenTaiko...');
     const initResult = prog.InitEngine(canvas.width, canvas.height, dataRoot);
     console.log('[boot] InitEngine:', initResult);
     setStatus(initResult === 'OK' ? 'Running (WebGL2 + Web Audio)' : `InitEngine: ${initResult}`, initResult === 'OK' ? 'ok' : 'err');
+    if (initResult === 'OK') {
+      setLoadingProgress('Ready!', 100, '100%');
+    } else {
+      setLoadingProgress(`InitEngine failed: ${initResult}`, 100, 'Error');
+    }
 
     const noBgStream = new URLSearchParams(location.search).has('noBgStream');
     if (streamer && !noBgStream) setTimeout(() => streamer.startBackgroundStreaming(), 500);
@@ -428,7 +468,16 @@ async function boot() {
       const dt = (performance.now() - t0).toFixed(1);
       const fc = prog.GetFrameCount();
       const stage = prog.GetCurrentStage();
-      statsEl.textContent = `frame=${fc} stage=${stage}`;
+      if (fc >= 1) hideLoadingOverlay();
+      let bgText = '';
+      if (streamer) {
+        const st = streamer.getStats();
+        if (st.inFlight > 0 || st.loadedFiles < st.totalFiles) {
+          const pct = Math.round((st.loadedFiles / Math.max(1, st.totalFiles)) * 100);
+          bgText = ` | bg=${st.loadedFiles}/${st.totalFiles} (${pct}%)`;
+        }
+      }
+      statsEl.textContent = `frame=${fc} stage=${stage}${bgText}`;
       if (fc <= 5 || fc % 60 === 0 || stage !== lastStage) {
         console.log(`[frame] #${fc} stage=${stage} dt=${dt}ms`);
         lastStage = stage;

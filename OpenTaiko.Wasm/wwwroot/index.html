@@ -10,8 +10,20 @@
     html, body { width: 100%; height: 100%; background: #0b0b10; color: #f2f2f7; font-family: system-ui, sans-serif; overflow: hidden; }
     #wrap { display: flex; flex-direction: column; width: 100%; height: 100%; }
     #hud { padding: 6px 12px; font-size: 12px; background: rgba(0,0,0,0.75); border-bottom: 1px solid #262634; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
-    #canvas-host { flex: 1; display: flex; align-items: center; justify-content: center; background: #000; }
+    #canvas-host { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; background: #000; }
     canvas { width: 100%; height: 100%; max-width: 1280px; max-height: 720px; aspect-ratio: 16 / 9; display: block; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; }
+    #loading-overlay {
+      position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      background: radial-gradient(circle at center, rgba(28,18,22,0.92), rgba(8,8,12,0.98));
+      z-index: 10; transition: opacity 0.35s ease; padding: 24px; text-align: center;
+    }
+    #loading-overlay.hidden { opacity: 0; pointer-events: none; }
+    #loading-title { font-size: 22px; font-weight: 700; letter-spacing: 0.04em; margin-bottom: 8px; color: #fff; }
+    #loading-phase { font-size: 14px; color: #ffd479; margin-bottom: 14px; min-height: 20px; }
+    #loading-bar { width: min(460px, 85vw); height: 14px; background: rgba(255,255,255,0.12); border-radius: 999px; overflow: hidden; border: 1px solid rgba(255,255,255,0.2); }
+    #loading-bar-fill { width: 0%; height: 100%; background: linear-gradient(90deg, #ff5f57, #ffbd2e, #5ef29d); transition: width 0.12s linear; }
+    #loading-detail { margin-top: 10px; font-size: 13px; color: #e2e2ea; font-variant-numeric: tabular-nums; }
+    #loading-file { margin-top: 6px; font-size: 11px; color: #8c8ca0; max-width: min(560px, 90vw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ok { color: #5ef29d; }
     .err { color: #ff6b6b; }
   </style>
@@ -25,6 +37,13 @@
       <span id="stats"></span>
     </div>
     <div id="canvas-host">
+      <div id="loading-overlay">
+        <div id="loading-title">OpenTaiko WebAssembly 1:1</div>
+        <div id="loading-phase">Booting .NET 10 runtime...</div>
+        <div id="loading-bar"><div id="loading-bar-fill"></div></div>
+        <div id="loading-detail">0%</div>
+        <div id="loading-file"></div>
+      </div>
       <canvas id="canvas" width="1280" height="720" tabindex="0"></canvas>
     </div>
   </div>

@@ -217,3 +217,15 @@
   - Config UI 変更後のスクリーンショットファイル（`cp26_06_config_ui.png` 等）は検証直後の `/tmp` tmpfs リセットにより消失したため未コミット（リポジトリ本体は `/workspace/ot-doc` へ移行済み）。
   - 2P / Gamepad / Touch での実譜面ノーツ判定テスト、および Dan Dojo / Taiko Towers / AI Battle の実完走テストは次工程。
   - **本家デスクトップ OpenTaiko とのピクセル単位 1:1 比較**: 本環境はヘッドレス Linux クラウドコンテナのため、Windows/macOS デスクトップ版バイナリと並べてピクセル差分を取ることは不可（代替として `Open-World Memories` スキン実描画・座標・フォント・UI 構造の比較監査が必要）。
+
+## Checkpoint 27 — ロード進行度表示オーバーレイ実装 & Render 配信実機検証
+- **実装 (`OpenTaiko.Wasm/wwwroot/index.html`, `main.js` → `render-dist/wwwroot/` 同期)**:
+  - 起動中に **フェーズ名・プログレスバー・パーセンテージ・読み込み済みファイル数 / 総数・MB・現在読み込み中のファイル名** を表示する `#loading-overlay` を追加。
+  - `InitEngine` 完了後・初回フレーム描画 (`fc >= 1`) で自動フェードアウト。
+  - Tier 2 バックグラウンドストリーミング中は `#stats` に `bg=<loaded>/<total> (<pct>%)` を常時表示。
+- **実機 Chromium 検証 (`test_loading_overlay.mjs` via `scripts/serve-render.mjs` on `render-dist/wwwroot`, `CP27_RC=0`)**:
+  - 進行度表示確認: `9% — 20/2411 files (0.3 MB)` → `12% — 130/2411 files (32.9 MB)` → `20% — 350/2411 files (40.4 MB)` → `26% — 540/2411 files (56.2 MB)`
+  - 起動後非表示確認: `overlayHiddenAfterBoot=true`, `bgProgressText="frame=13 stage=StartUp | bg=2415/4349 (56%)"`
+  - **エラー状況**: **`webgl=0`**, **`nre=0`**, **`page=0`**, **`http404=0`**, **`audioFailed=0`**
+  - スクリーンショット: `docs/screenshots/33_cp27_loading_progress.png`, `docs/screenshots/34_cp27_loaded_ready.png`
+
