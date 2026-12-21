@@ -110,3 +110,22 @@
 - **実機ブラウザ検証結果**:
   - StartUp → Language Select → Volume → Title → Mode Select → Player Count → Song Select → Difficulty Select → Mod Select → Song Loading → Live Gameplay の全フローで **`webglErrors=0`**, **`nre=0`**, **`pageErrors=0`**, **`audio.failed=0`** を達成。
   - `songlist.db への出力を完了しました。`（エラー・警告なし）。
+
+## Checkpoint 16 — `Pause`（Resume / Restart / Quit → 曲選択復帰）・`Dan-i Dojo`・`AI Battle Mode` 実機検証完了（commit `57d3317`）
+- **実機ブラウザ検証（Playwright + Headless Chrome + SwiftShader WebGL2）**:
+  - `docs/screenshots/17_ingame_playing.png` (`frame=721 stage=Game`): `Katharsis (9C + Makotora Remix)` `Easy 4` 演奏中、`Fuseroll` 残数 `38`、`score: 200`、ダンサー・背景・ゲージ正常描画。
+  - `docs/screenshots/18_pause_menu.png` (`frame=740 stage=Game`): `Pause` メニュー（`Resume / Restart / Quit`）表示、`Resume` で演奏継続、`Restart` でスコア `0`・先頭位置へリセットを確認。
+  - `docs/screenshots/21_pause_quit_cursor.png` & `docs/screenshots/22_returned_song_select.png` (`frame=744 stage=CUSTOM`): `Pause → Quit` から `regular_song_select`（`Select a Song!`）へ完全復帰。
+  - `docs/screenshots/20_title_menu.png`: `Performance Mode` / `The Fox Dojo` / `Survival Mode` メニュー表示を確認。
+  - `docs/screenshots/23_dan_dojo.png`: `dan_select`（`The Fox Dojo`）障子スライド遷移を確認。
+  - `docs/screenshots/24_taiko_towers.png`: `ai_battle_song_select`（AI バトル選曲画面）の 1:1 描画を確認。
+  - 全検証項目で **`webglErrors=0`**, **`nre=0`**, **`pageErrors=0`**, **`audio.failed=0`**。
+
+## Checkpoint 17 — `Auto` モード完奏 → `MAX!` クリア → `Results` → 曲選択復帰（フル 1:1 ループ完走）
+- **実機ブラウザ検証（Playwright + Headless Chrome + SwiftShader WebGL2）**:
+  - `docs/screenshots/25_mod_auto.png`: `Mod Select` で `Special Mods: Auto`（"Watch a CPU perfect auto-play."）を有効化（太鼓操作: `ArrowRight`/`ArrowLeft` で項目移動、`Enter` で編集確定）。
+  - `Katharsis (9C + Makotora Remix)` `Easy 4`（`109.6 秒`）を `Auto` モードで **1:1 完奏**。
+    - `fc=704 stage=Game` → `fc=1672 stage=Results`（`122.2s` 経過、`decoded=153`, `played=45`, `failed=0`）。
+  - `docs/screenshots/28_auto_results.png` (`frame=1695 stage=Results`): **虹色 `MAX!` クリアゲージ満タン**・`Easy 4`・ゴールド桜背景・`1P Beginner P1` の `Results` 画面表示を確認。
+  - `docs/screenshots/29_auto_returned_song_select.png` (`frame=1720 stage=CUSTOM`): `Results` 画面から `Enter` で `Select a Song!`（`regular_song_select`）へ完全復帰。
+  - 全フロー通して **`webglErrors=0`**, **`nre=0`**, **`pageErrors=0`**, **`audio.failed=0`**。
