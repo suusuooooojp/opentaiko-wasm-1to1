@@ -280,3 +280,16 @@
   - `Global/Characters/00 - None/Portrait.png`（上流に PNG 同梱なし・`Metadata.json` のみ）
   - `Graphics/5_Game/9_End/AllPerfect/bg.png`（上流 `Script.lua` が参照するがファイル自体が存在しない）
   - `Sounds/Now loading.ogg` 等の一部任意スキン効果音（上流 `Open-World Memories` 未同梱）
+
+## Checkpoint 31 — `_boot` 黒画面（`Press Enter to Start!`）自動スキップ修正 & `cp30` 統合検証
+- **原因特定・修正 (`OpenTaiko-src/OpenTaiko/System/Open-World Memories/Modules/Stages/_boot/Script.lua`)**:
+  - ブラウザ WASM では FFmpeg 動画デコーダ（`CVideoDecoder`）が未組み込みのため、`LuaVideo` が `Width=-1, Height=-1, Duration=1, IsFinished()=false` を返し、`Videos/intro.mp4` / `intro_en.mp4` の画面が真っ黒のまま永久待機していた。
+  - `video == nil or (video.Width <= 0 and video.Height <= 0)` が 45 フレーム続いた場合に自動で `Exit("title", nil)` するフォールバックを追加（デスクトップの非同期動画デコードには影響せず、Enter による即スキップも維持）。
+  - `fs-manifest.json` を再生成し、`OpenTaiko.Wasm/wwwroot/` と `render-dist/wwwroot/` の両方へ同期（`884 dirs, 4,388 files, 605.5 MB`）。
+- **Pause メニュー白バーの切り分け**:
+  - `Modules/ROActivities/popup_menu/Textures/Menu_Title.png` 自体に描かれている上流スキンのデザインであり、描画バグではないことを確認。
+- **実機 Chromium 統合検証（`0d9c1d3` + `_boot/Script.lua` 修正）**:
+  - **`autoTitle=True`**: `_boot` の黒画面で Enter を押さずに **1.21s** で実タイトル画面へ自動遷移（`docs/screenshots/42_cp31_auto_title.png`）。
+  - **`hudDisplay="none"`**、**`getRenderedGameRect()`** `1280×577` → `{ left: 127, top: 0, w: 1026, h: 577, aspect: 1.7778 }`（黒帯除外の 16:9 領域）。
+  - **`katharsisMissing=False`**、Web Audio: `state=running`, `decoded=98`, `played=45`, **`failed=0`**。
+  - **エラー状況**: **`exceptions=0`**, **`httpErrors=0`**。

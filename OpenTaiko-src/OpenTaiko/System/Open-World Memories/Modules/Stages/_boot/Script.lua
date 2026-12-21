@@ -227,7 +227,16 @@ function update()
 			text_enter:SetOpacity(counter.Value)
 		end
 
-		-- IsFinished also covers decoders stalling below Duration
+		-- IsFinished also covers decoders stalling below Duration;
+		-- if no video decoder is available (e.g. browser-wasm), skip black intro screen.
+		if video == nil or (video.Width <= 0 and video.Height <= 0) then
+			no_video_frames = (no_video_frames or 0) + 1
+			if no_video_frames >= 45 then
+				return Exit("title", nil)
+			end
+		else
+			no_video_frames = 0
+		end
 		if video ~= nil and (video:IsFinished()
 			or (video.Duration > 0.0 and video:GetPlayPosition() >= math.floor(video.Duration))) then
 			return Exit("title", nil)
