@@ -30,10 +30,18 @@ public sealed class CInputKeyboard_Wasm : CInputButtonsBase {
 	public void FlushQueuedKeys() {
 		long now = Environment.TickCount64;
 		while (_queued.TryDequeue(out var e)) {
-			if (now - e.tick > 500) continue;
+			if (now - e.tick > 2000) continue;
 			if ((int)e.key >= this.ButtonStates.Length) continue;
 			if (e.down) base.ButtonDown((int)e.key);
 			else base.ButtonUp((int)e.key);
+		}
+	}
+
+	public void ReleaseAllKeys() {
+		while (_queued.TryDequeue(out _)) { }
+		for (int i = 0; i < this.ButtonStates.Length; i++) {
+			if (this.ButtonStates[i].IsPressed)
+				base.ButtonUp(i);
 		}
 	}
 
@@ -45,6 +53,13 @@ public sealed class CInputKeyboard_Wasm : CInputButtonsBase {
 		"KeyU" => Key.U, "KeyV" => Key.V, "KeyW" => Key.W, "KeyX" => Key.X, "KeyY" => Key.Y, "KeyZ" => Key.Z,
 		"Digit0" => Key.D0, "Digit1" => Key.D1, "Digit2" => Key.D2, "Digit3" => Key.D3, "Digit4" => Key.D4,
 		"Digit5" => Key.D5, "Digit6" => Key.D6, "Digit7" => Key.D7, "Digit8" => Key.D8, "Digit9" => Key.D9,
+		"Numpad0" => Key.NumberPad0, "Numpad1" => Key.NumberPad1, "Numpad2" => Key.NumberPad2,
+		"Numpad3" => Key.NumberPad3, "Numpad4" => Key.NumberPad4, "Numpad5" => Key.NumberPad5,
+		"Numpad6" => Key.NumberPad6, "Numpad7" => Key.NumberPad7, "Numpad8" => Key.NumberPad8,
+		"Numpad9" => Key.NumberPad9, "NumpadEnter" => Key.NumberPadEnter,
+		"NumpadAdd" => Key.NumberPadPlus, "NumpadSubtract" => Key.NumberPadMinus,
+		"NumpadMultiply" => Key.NumberPadStar, "NumpadDivide" => Key.NumberPadSlash,
+		"NumpadDecimal" => Key.NumberPadPeriod,
 		"Enter" => Key.Return,
 		"Escape" => Key.Escape,
 		"Backspace" => Key.Backspace,

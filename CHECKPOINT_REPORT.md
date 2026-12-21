@@ -129,3 +129,23 @@
   - `docs/screenshots/28_auto_results.png` (`frame=1695 stage=Results`): **虹色 `MAX!` クリアゲージ満タン**・`Easy 4`・ゴールド桜背景・`1P Beginner P1` の `Results` 画面表示を確認。
   - `docs/screenshots/29_auto_returned_song_select.png` (`frame=1720 stage=CUSTOM`): `Results` 画面から `Enter` で `Select a Song!`（`regular_song_select`）へ完全復帰。
   - 全フロー通して **`webglErrors=0`**, **`nre=0`**, **`pageErrors=0`**, **`audio.failed=0`**。
+
+## Checkpoint 18–23 — 監査・互換性修正（コード修正・JS 検証完了 / .NET 再ビルド待ち）
+- **環境注記**: このコンテナでは `/tmp` リセット後に `.NET 10 SDK` が未導入のため、C# 側の変更と `main.js`/`web-audio.js` の変更について **静的監査・JS 構文検証 (`node --check`)・`web-audio.js` 単体テスト (`WEB_AUDIO_UNIT_TEST_OK`)** までを実施。Chromium での実機再検証は `.NET 10 SDK` 再導入後に実施予定。
+- **発見・修正した実バグ**:
+  1. **Checkpoint 18 (Real Input & Timing)**:
+     - `OpenTaiko.Wasm/wwwroot/main.js`: `keydown` で **`e.repeat`** を無視していなかったため、キー長押しで誤連続ヒットが発生し得る問題を修正。
+     - `OpenTaiko.Wasm/wwwroot/main.js`: `visibilitychange`（タブ非表示）時の全入力解放（`releaseAllInputs`）と `flushPersistence(true)` を追加。
+     - `OpenTaiko.Wasm/wwwroot/main.js`: `window.__opentaiko.getTimingDiagnostics()` / `getMemoryStats()` を追加。
+     - `OpenTaiko.Wasm/CInputKeyboard_Wasm.cs`: 2P キー設定等で使う **`Numpad0`–`Numpad9` / `NumpadEnter` / 四則 / 小数点** マッピングと `ReleaseAllKeys()` を追加。フレーム落ち時の入力ドロップ閾値を `500ms` → `2000ms` に緩和。
+  2. **Checkpoint 19 (Config & Persistence)**:
+     - `OpenTaiko.Wasm/wwwroot/main.js`: `Config.ini` を **`localStorage`**、`Saves.db3` を **`IndexedDB`** に永続化（起動時 `InitEngine` 前に自動復元、3秒毎の差分フラッシュ、`pagehide` / `visibilitychange` 時フラッシュ、`flushPersistence()` / `getPersistenceStats()` 公開）。
+  3. **Checkpoint 20 (Touch & Gamepad 1P/2P)**:
+     - `OpenTaiko.Wasm/wwwroot/index.html`: `canvas` に `touch-action: none; user-select: none; -webkit-user-select: none;` を追加。
+     - `OpenTaiko.Wasm/wwwroot/main.js`: `touch.identifier` ベースのマルチタッチ太鼓ゾーン（`D`/`F`/`J`/`K`）と、`CConfigIni.cs` のデフォルトに 1:1 一致する **Gamepad API 1P (`KeyD`/`KeyF`/`KeyJ`/`KeyK`) / 2P (`KeyC`/`KeyB`/`KeyN`/`Comma`)** ポーリングを追加。
+  4. **Checkpoint 22 (Hangul / CJK Fonts)**:
+     - 調査の結果、同梱の `System/Open-World Memories/Fonts/ResourceHanRoundedKR-*.ttf`（ハングル）と `ResourceHanRoundedCN-*.ttf`（中国語）が `isBootCritical` / `tier2-bg` のどちらにも含まれていなかったことが原因と特定。
+     - 外部フォントを追加せず、同梱の `ResourceHanRoundedKR-*` を Tier 1、`ResourceHanRoundedCN-*` を Tier 2 に追加。
+  5. **Checkpoint 23 (Web Audio & Resource Stability)**:
+     - `OpenTaiko.Wasm/wwwroot/js/web-audio.js`: `StereoPannerNode` 対応、非ループ再生時の `getVoicePositionSec` クランプ（`[0, duration]`）、`getTimingDiagnostics()`、`disposeByPrefix()` を追加。
+     - Node モック単体テスト: `WEB_AUDIO_UNIT_TEST_OK`。
