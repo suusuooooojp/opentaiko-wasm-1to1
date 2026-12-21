@@ -10,6 +10,80 @@ function setStatus(text, cls = '') {
   statusEl.className = cls;
 }
 
+function isBootCritical(relPath) {
+  if (relPath === 'Saves.db3' || relPath === 'CharaScript.lua') return true;
+  if (relPath.startsWith('Databases/')) return true;
+  if (relPath.startsWith('Global/Modules/')) return true;
+  if (relPath === 'Lang/font.ttf' || relPath.startsWith('Lang/en/')) return true;
+  if (relPath.startsWith('Lang/') && relPath.endsWith('/lang.json')) return true;
+  const skin = 'System/Open-World Memories/';
+  if (relPath.startsWith(skin)) {
+    const sub = relPath.slice(skin.length);
+    if (!sub.includes('/')) return true; // *.ini, ThemeSettings.json, etc.
+    if (sub.startsWith('Locales/')) return true;
+    if (sub.startsWith('Fonts/MPLUSRounded1c-')) return true;
+    if (sub.startsWith('Graphics/0_Startup/')) return true;
+    if (sub.startsWith('Graphics/1_Title/')) return true;
+    if (sub.startsWith('Graphics/2_Config/')) return true;
+    if (sub.startsWith('Graphics/') && !sub.slice('Graphics/'.length).includes('/')) return true;
+    if (sub.startsWith('Sounds/')) return true;
+    if (sub.startsWith('Modules/Lib/')) return true;
+    if (sub.startsWith('Modules/Stages/_boot/')) return true;
+    if (sub.startsWith('Modules/Stages/_title/')) return true;
+    if (sub.startsWith('Modules/Activities/')) return true;
+    if (sub.startsWith('Modules/Transitions/')) return true;
+  }
+  return false;
+}
+
+async function mountGameData(FS, dataRoot) {
+  setStatus('Loading OpenTaiko game data manifest...');
+  let resp;
+  try {
+    resp = await fetch('./fs-manifest.json');
+  } catch (e) {
+    console.warn('[boot] fs-manifest.json fetch failed, booting without data:', e);
+    return;
+  }
+  if (!resp.ok) {
+    console.warn(`[boot] fs-manifest.json HTTP ${resp.status}, booting without data.`);
+    return;
+  }
+  const manifest = await resp.json();
+  for (const dir of manifest.dirs) {
+    try { FS.mkdirTree(`${dataRoot}/${dir}`); } catch {}
+  }
+
+  const critical = manifest.files.filter(([p]) => isBootCritical(p));
+  let loaded = 0;
+  let totalBytes = 0;
+  const concurrency = 16;
+  let idx = 0;
+
+  async function worker() {
+    while (idx < critical.length) {
+      const i = idx++;
+      const [relPath] = critical[i];
+      const url = './data/' + relPath.split('/').map(encodeURIComponent).join('/');
+      try {
+        const r = await fetch(url);
+        if (!r.ok) continue;
+        const buf = new Uint8Array(await r.arrayBuffer());
+        const fullPath = `${dataRoot}/${relPath}`;
+        FS.writeFile(fullPath, buf);
+        loaded++;
+        totalBytes += buf.byteLength;
+      } catch (e) {
+        console.warn('[boot] preload fail:', relPath, e?.message || e);
+      }
+    }
+  }
+
+  setStatus(`Preloading ${critical.length} core OpenTaiko assets...`);
+  await Promise.all(Array.from({ length: concurrency }, worker));
+  console.log(`[boot] Preloaded ${loaded}/${critical.length} core assets (${(totalBytes / (1024 * 1024)).toFixed(1)} MB) into ${dataRoot}`);
+}
+
 async function boot() {
   try {
     setStatus('Loading .NET 10 runtime...');
@@ -28,9 +102,10 @@ async function boot() {
     depsEl.textContent = depsReport;
     console.log('[boot] VerifyNativeDeps:', depsReport);
 
-    // Pre-create data root in Emscripten MEMFS
+    // Pre-create data root and mount OpenTaiko game data (System, Lang, Global, Databases, Songs)
     const dataRoot = '/opentaiko';
     try { Module.FS.mkdirTree(dataRoot); } catch {}
+    await mountGameData(Module.FS, dataRoot);
 
     // Initialize OpenTaiko engine with WebGL2 + Web Audio
     setStatus('Initializing OpenTaiko WebGL2 engine...');
@@ -71,14 +146,20 @@ async function boot() {
     });
 
     // Main requestAnimationFrame loop
+    const maxFrames = Number(new URLSearchParams(location.search).get('maxFrames') || 0);
     function tick(now) {
       prog.RenderFrame(now);
-      statsEl.textContent = `frame=${prog.GetFrameCount()} stage=${prog.GetCurrentStage()}`;
+      const fc = prog.GetFrameCount();
+      statsEl.textContent = `frame=${fc} stage=${prog.GetCurrentStage()}`;
+      if (maxFrames > 0 && fc >= maxFrames) {
+        console.log(`[boot] Stopped after ${fc} frames (stage=${prog.GetCurrentStage()})`);
+        return;
+      }
       requestAnimationFrame(tick);
     }
     requestAnimationFrame(tick);
   } catch (err) {
-    console.error('[boot] Fatal error:', err);
+    console.error('[boot] Fatal error:', err?.stack || err);
     setStatus(`Fatal: ${err?.message || err}`, 'err');
   }
 }

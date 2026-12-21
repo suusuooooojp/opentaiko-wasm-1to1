@@ -20,14 +20,24 @@
 - [x] **Checkpoint 3**: WebGL2 bridge, Web Audio bridge, Keyboard/Touch input bridge.
 - [x] **Checkpoint 4**: `dotnet publish -c Release` (`EXIT=0`, zero undefined symbols, `dotnet.native.wasm` ~11 MB raw / 3.0 MB brotli / 3.9 MB gzip).
 - [x] **Checkpoint 5**: Headless Chrome (`SwiftShader WebGL2`) boot & runtime verification (`InitEngine: OK`, OpenTaiko `0.7.0.28` `CSystemError` stage rendered via WebGL2 + SkiaSharp + HarfBuzzSharp).
+- [x] **Checkpoint 6**: Full `OpenTaiko-src` (source + `System/Open-World Memories`, `Lang`, `Global`, `Databases`, `Songs`, `FFmpeg`, `Libs`) committed directly in-repo with self-contained repo-relative `csproj` paths.
+- [x] **Checkpoint 7**:
+  - Vendored `NLua 1.7.3` (`vendor/NLua.Wasm/`) with all 29 `[MonoPInvokeCallback]` attributes enabled for `.NET 10 browser-wasm` (`58` `wasm_native_to_interp_NLua_*` entries emitted).
+  - Fixed all 6 `KeraLua 1.4.1` vs Lua `5.4.7` WebAssembly ABI signature mismatches via `native/lua_wasm_shim.c` + `_PatchKeraLuaPInvokeTable` (`lua_setmetatable`, `lua_setiuservalue`, `luaL_traceback`, `lua_toclose`, `luaL_error`, `lua_gc` inserted in sorted order for Mono `bsearch`).
+  - Added browser guards for `DiscordRpcClient`, `HttpEventReporter`, `NativeLibraryCheck` (`FFmpeg`), and synchronous `CEnumSongs` (`StartLoadSystemSound` / `StartEnumFromDisk`).
+  - Added `scripts/generate-fs-manifest.py` + `scripts/serve-wasm.py` (HTTP Range support) + async parallel MEMFS preloader (`1443/1443` core assets, `146.5 MB`) in `wwwroot/main.js`.
+  - **Verified in headless Chrome (`SwiftShader WebGL2`)**:
+    - `VerifyNativeDeps: lua54=OK(Lua 5.4) | NLua=OK(3) | lmdb=OK(0.9.33 LMDB 0.9.33: (May 21, 2024)) | e_sqlite3=OK(3053003) | SkiaSharp=OK(4x4) | HarfBuzzSharp=OK(len=2)`
+    - `SkinPath設定: /opentaiko/System/Open-World Memories/` -> `Skin successfully initialized.`
+    - `起動ステージの活性化を完了しました。` -> `InitEngine: OK` -> `Rendered frame #1 (stage=StartUp)`
+    - `<Lua Log>: myroom: baked 51/22 shop thumbnails` (real Lua + SkiaSharp + WebGL2 execution)
 
 ## Verified Headless Chrome Output
 ![OpenTaiko WASM 1:1 headless Chrome boot](chrome-boot.png)
 
 - Runtime: `.NET 10.0.16, OS: Browser, Arch: Wasm`
-- NativeDeps: `lua54=OK(Lua 5.4) | lmdb=OK(0.9.33 LMDB 0.9.33: (May 21, 2024)) | e_sqlite3=OK(3053003) | SkiaSharp=OK(4x4) | HarfBuzzSharp=OK(len=2)`
+- NativeDeps: `lua54=OK(Lua 5.4) | NLua=OK(3) | lmdb=OK(0.9.33 LMDB 0.9.33: (May 21, 2024)) | e_sqlite3=OK(3053003) | SkiaSharp=OK(4x4) | HarfBuzzSharp=OK(len=2)`
 - WebGL2: `OpenGL ES 3.0 (WebGL 2.0 (OpenGL ES 3.0 Chromium))`
-- OpenTaiko: `InitWithExternalContext complete (1280x720)` -> `InitEngine: OK` -> `Rendered frame #1` (and advancing frames)
+- OpenTaiko: `InitWithExternalContext complete (1280x720)` -> `InitEngine: OK` -> `Rendered frame #1 (stage=StartUp)`
 
-> Note: No OpenTaiko skin pack is bundled in this repository, so OpenTaiko cleanly boots into its real 1:1 `Error Code 0002 (ENO_SKINNOTFOUND)` screen rendered by SkiaSharp + WebGL2.
-
+> Note: Next checkpoint (Checkpoint 8) targets resolving the `WebGL: INVALID_OPERATION: texParameter` during `StartUp` module loading and capturing the `StartUp` -> `Title` transition screenshot in headless Chrome.

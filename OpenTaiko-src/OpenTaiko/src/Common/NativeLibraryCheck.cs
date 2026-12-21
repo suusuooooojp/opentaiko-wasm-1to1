@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using FDK;
 using FFmpeg.AutoGen;
 using LightningDB.Native;
@@ -27,6 +27,10 @@ internal static class NativeLibraryCheck {
 			]));
 		}
 
+		if (OperatingSystem.IsBrowser()) {
+			CVideoDecoder.LibraryDisabled = true;
+			return failures;
+		}
 		// ios and android set their ffmpeg loader in this static constructor
 		System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(CVideoDecoder).TypeHandle);
 		string? ffmpegFile = null;

@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
@@ -91,6 +91,10 @@ internal partial class CEnumSongs                   // #27060 2011.2.7 yyagi 曲
 	}
 
 	public void StartLoadSystemSound() {
+		if (OperatingSystem.IsBrowser()) {
+			this.LoadSystemSound();
+			return;
+		}
 		this.thDTXFileEnumerate = new Thread(new ThreadStart(this.LoadSystemSound));
 		this.thDTXFileEnumerate.Name = "LoadSystemSound";
 		this.thDTXFileEnumerate.IsBackground = true;
@@ -116,6 +120,11 @@ internal partial class CEnumSongs                   // #27060 2011.2.7 yyagi 曲
 			if (this.SongManager == null)       // Enumerating Songs完了後、CONFIG画面から再スキャンしたときにこうなる
 			{
 				this.SongManager = new CSongManager();
+			}
+			if (OperatingSystem.IsBrowser()) {
+				if (hard_reload) this.HardReloadSongList();
+				else this.ReloadSongList();
+				return;
 			}
 			if (hard_reload)
 				this.thDTXFileEnumerate = new Thread(new ThreadStart(this.HardReloadSongList));

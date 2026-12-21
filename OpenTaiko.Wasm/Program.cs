@@ -87,6 +87,15 @@ public static partial class Program {
 			results.Add($"lua54=ERR({ex.GetType().Name}:{ex.Message})");
 		}
 
+		// 1b. NLua (tests managed-to-native + Lua C callback reverse P/Invoke)
+		try {
+			using var nlua = new NLua.Lua();
+			var res = nlua.DoString("return 1 + 2");
+			results.Add($"NLua=OK({res?[0]})");
+		} catch (Exception ex) {
+			results.Add($"NLua=ERR({ex.GetType().Name}:{ex.Message})");
+		}
+
 		// 2. LMDB
 		try {
 			nint verPtr = LightningDB.Native.Lmdb.mdb_version(out int maj, out int min, out int pat);

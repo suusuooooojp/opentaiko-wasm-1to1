@@ -1789,24 +1789,28 @@ internal class OpenTaiko : Game {
 		#endregion
 
 		#region [ Discord Rpc initialisation]
-		DiscordClient = new DiscordRpcClient("939341030141096007");
-		DiscordClient?.Initialize();
 		StartupTime = DateTime.UtcNow;
-		DiscordClient?.SetPresence(new RichPresence() {
-			Details = "",
-			State = "Startup",
-			Timestamps = new Timestamps(OpenTaiko.StartupTime),
-			Assets = new Assets() {
-				LargeImageKey = OpenTaiko.LargeImageKey,
-				LargeImageText = OpenTaiko.LargeImageText,
-			}
-		});
+		if (!OperatingSystem.IsBrowser()) {
+			DiscordClient = new DiscordRpcClient("939341030141096007");
+			DiscordClient?.Initialize();
+			DiscordClient?.SetPresence(new RichPresence() {
+				Details = "",
+				State = "Startup",
+				Timestamps = new Timestamps(OpenTaiko.StartupTime),
+				Assets = new Assets() {
+					LargeImageKey = OpenTaiko.LargeImageKey,
+					LargeImageText = OpenTaiko.LargeImageText,
+				}
+			});
+		}
 		#endregion
 
 		// Set up the HTTP server.
-		OpenTaiko.HttpEventReporter = new HttpEventReporter("localhost", OpenTaiko.ConfigIni.nGameEventBroadcastingPort);
-		if (OpenTaiko.ConfigIni.bEnableGameEventBroadcasting)
-			OpenTaiko.HttpEventReporter.StartListening();
+		if (!OperatingSystem.IsBrowser()) {
+			OpenTaiko.HttpEventReporter = new HttpEventReporter("localhost", OpenTaiko.ConfigIni.nGameEventBroadcastingPort);
+			if (OpenTaiko.ConfigIni.bEnableGameEventBroadcasting)
+				OpenTaiko.HttpEventReporter.StartListening();
+		}
 
 		Trace.TraceInformation("Application successfully started.");
 
