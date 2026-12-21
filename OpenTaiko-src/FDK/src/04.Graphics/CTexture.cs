@@ -1226,6 +1226,8 @@ public partial class CTexture : IDisposable {   // streaming subsystem is in CTe
 	}
 
 	public void SetTextureWrapMode(TextureWrapMode wrapMode) {
+		if (OperatingSystem.IsBrowser() && wrapMode == TextureWrapMode.ClampToBorder)
+			wrapMode = TextureWrapMode.ClampToEdge;
 		_wrapMode = wrapMode;
 		if (Pointer == 0) return;
 

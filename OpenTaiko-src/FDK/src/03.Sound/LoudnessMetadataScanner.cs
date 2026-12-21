@@ -1,4 +1,4 @@
-﻿using System.ComponentModel;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Xml.XPath;
 
@@ -219,6 +219,8 @@ public static class LoudnessMetadataScanner {
 	}
 
 	private static bool IsBs1770GainAvailable() {
+		if (OperatingSystem.IsBrowser())
+			return false;
 		try {
 			Execute(null, Bs1770GainExeFileName, "-h");
 			return true;

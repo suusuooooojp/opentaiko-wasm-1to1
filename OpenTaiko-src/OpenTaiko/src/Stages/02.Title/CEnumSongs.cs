@@ -518,6 +518,12 @@ internal partial class CEnumSongs                   // #27060 2011.2.7 yyagi 曲
 			sb.Append('}');
 		}
 		Consider(root);
+		if (OperatingSystem.IsBrowser()) {
+			byte[] bytes = Encoding.UTF8.GetBytes(sb.ToString());
+			ulong h = 14695981039346656037UL;
+			foreach (byte b in bytes) { h ^= b; h *= 1099511628211UL; }
+			return h.ToString("X16");
+		}
 		return Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
 	}
 }
