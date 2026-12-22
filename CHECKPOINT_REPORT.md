@@ -492,3 +492,17 @@
   - C# 側変更なしのため `.wasm` 再ビルド不要。
   - サンドボックスのセキュリティポリシーによりローカル CDP (`/json/version`) への直接アクセスが禁止されているため、デプロイ後の実ブラウザでの再読み込み確認が必要。
 
+## Checkpoint 42 — デフォルトスキンを `Open-World Memories` に戻し、`Moshir (OWM Base)` を選択可能に変更
+- **方針**:
+  - `Config.ini` 未生成の初回起動（`ConfigIsNew = true`）を壊さず、C# / `.wasm` 再ビルドなしでデフォルトスキンを `Open-World Memories` に戻すため、`CSkin.ReloadSkinPaths()` の `Array.Sort()` 順序を利用。
+- **変更内容**:
+  - `System/Moshir (OWM Base)/` → `System/Theme - Moshir (OWM Base)/` にリネーム（`'O' < 'T'` のため、`Open-World Memories` が常にデフォルト `[0]` に選ばれる）。
+  - 設定画面（`Settings → System Skin`）の表示名は `SkinConfig.ini` の `Name=Moshir's OpenTaiko Skin (OWM Base)` がそのまま使われるため、見た目の表示名は変わらず選択可能。
+  - `OpenTaiko.Wasm/wwwroot/main.js`・`render-dist/wwwroot/main.js`: `isBootCritical()` の `moshirPrefix` を `'System/Theme - Moshir (OWM Base)/'` に更新（選択時の Tier 1 必須ファイル・dangling symlink 防止・設定/Lua 実ファイルコピーは維持）。
+  - `OpenTaiko.Wasm/wwwroot/fs-manifest.json`・`render-dist/wwwroot/fs-manifest.json`: フォルダ 62 件・ファイル 465 件のパスを更新。
+- **検証**:
+  - `skins_sorted`: `['Open-World Memories', 'Theme - Moshir (OWM Base)']`
+  - `node --check`: `OpenTaiko.Wasm/wwwroot/main.js`, `render-dist/wwwroot/main.js` とも OK
+  - C# 側変更なしのため `.wasm` 再ビルド不要。
+
+

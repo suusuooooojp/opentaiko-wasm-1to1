@@ -140,7 +140,7 @@ function isBootCritical(relPath) {
     const low = relPath.toLowerCase();
     return CHART_META_EXTS.some((ext) => low.endsWith(ext));
   }
-  const moshirPrefix = 'System/Moshir (OWM Base)/';
+  const moshirPrefix = 'System/Theme - Moshir (OWM Base)/';
   if (relPath.startsWith(moshirPrefix)) {
     const sub = relPath.slice(moshirPrefix.length);
     if (!sub.includes('/')) return true;
