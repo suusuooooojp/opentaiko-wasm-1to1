@@ -320,7 +320,7 @@ function createAssetStreamer(FS, dataRoot, manifest) {
           p.startsWith('System/Open-World Memories/Modules/Stages/pagoda/') ||
           p.startsWith('System/Open-World Memories/Modules/Stages/secret_vault_rw/') ||
           p.startsWith('System/Open-World Memories/Modules/Stages/coin_shop/') ||
-          p.startsWith('System/Moshir (OWM Base)/')
+          p.startsWith('System/Theme - Moshir (OWM Base)/')
         ) {
           p4Rest.push(entry);
         }
@@ -976,6 +976,43 @@ async function boot() {
     }
 
     await restorePersistentFiles();
+
+    // Ensure default skin is Open-World Memories when Config.ini has no valid SkinPath,
+    // while preserving any explicit user selection (e.g. Theme - Moshir (OWM Base)).
+    (function ensureDefaultSkinConfig() {
+      const DEFAULT_SKIN_REL = './Open-World Memories/';
+      const cfgPath = `${dataRoot}/Config.ini`;
+      try {
+        const st = Module.FS.analyzePath(cfgPath);
+        if (!st.exists) {
+          Module.FS.writeFile(cfgPath, `[System]\r\nSkinPath=${DEFAULT_SKIN_REL}\r\n`);
+          appendBootLog(`[skin] Default Config.ini initialized -> ${DEFAULT_SKIN_REL}`, 'log-dim');
+          return;
+        }
+        let text = Module.FS.readFile(cfgPath, { encoding: 'utf8' });
+        const m = text.match(/^[ \t]*SkinPath[ \t]*=[ \t]*(.*?)[ \t]*\r?$/m);
+        if (m) {
+          const val = (m[1] || '').trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+          if (val) {
+            const candidate = `${dataRoot}/System/${val}/SkinConfig.ini`;
+            if (Module.FS.analyzePath(candidate).exists) return;
+          }
+          text = text.replace(/^[ \t]*SkinPath[ \t]*=.*?\r?$/m, `SkinPath=${DEFAULT_SKIN_REL}`);
+          Module.FS.writeFile(cfgPath, text);
+          appendBootLog(`[skin] Reset invalid/empty SkinPath -> ${DEFAULT_SKIN_REL}`, 'log-dim');
+          return;
+        }
+        if (/^\[System\]\s*$/m.test(text)) {
+          text = text.replace(/^(\[System\]\s*\r?\n)/m, `$1SkinPath=${DEFAULT_SKIN_REL}\r\n`);
+        } else {
+          text = `[System]\r\nSkinPath=${DEFAULT_SKIN_REL}\r\n` + text;
+        }
+        Module.FS.writeFile(cfgPath, text);
+        appendBootLog(`[skin] Set default SkinPath -> ${DEFAULT_SKIN_REL}`, 'log-dim');
+      } catch (e) {
+        console.warn('[skin] ensureDefaultSkinConfig failed:', e);
+      }
+    })();
 
     setStatus('Initializing OpenTaiko WebGL2 engine...');
     appendBootLog('[gl] Initializing WebGL2 + Lua + Web Audio engine...', 'log-dim');
