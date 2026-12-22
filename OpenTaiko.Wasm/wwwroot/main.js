@@ -480,6 +480,60 @@ function setupSkinUploadModal(FS, dataRoot, prog) {
     return { skinName, prefix };
   }
 
+  function validateSkinCompat(relPaths, skinConfigText) {
+    const issues = [];
+    const exactSet = new Set(relPaths.map((p) => p.replace(/\\/g, '/')));
+
+    // 1. Exact case check for SkinConfig.ini (Linux MEMFS is case-sensitive)
+    if (!exactSet.has('SkinConfig.ini')) {
+      issues.push('Missing exact-case "SkinConfig.ini" at skin root (case-sensitive filesystem).');
+    } else if (typeof skinConfigText === 'string') {
+      let foundVersion = null;
+      for (const line of skinConfigText.split(/\r?\n/)) {
+        const idx = line.indexOf('=');
+        if (idx < 0) continue;
+        const k = line.slice(0, idx).trim();
+        const v = line.slice(idx + 1).trim();
+        if (k !== 'Version') continue;
+        const m = /^(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:\.(\d+))?/.exec(v);
+        if (m) {
+          foundVersion = [
+            Number(m[1] || 0),
+            Number(m[2] || 0),
+            Number(m[3] || 0),
+            Number(m[4] || 0),
+          ];
+        } else {
+          foundVersion = null;
+        }
+      }
+      if (!foundVersion) {
+        issues.push('SkinConfig.ini is missing a valid "Version=" entry (requires 0.7.0.0 or newer).');
+      } else {
+        const isOlder = foundVersion[0] < 0
+          || (foundVersion[0] === 0 && foundVersion[1] < 7);
+        if (isOlder) {
+          issues.push(`This skin is for an older OpenTaiko version (Version=${foundVersion.join('.')}). OpenTaiko 0.7.0.28 requires Version 0.7.0.0 or newer.`);
+        }
+      }
+    }
+
+    // 2. OpenTaiko 0.7+ core Lua stages required by CSkin.bIsValid()
+    const missingStages = [];
+    for (const st of ['_boot', '_title']) {
+      const req = `Modules/Stages/${st}/Script.lua`;
+      if (!exactSet.has(req)) missingStages.push(req);
+    }
+    if (missingStages.length > 0) {
+      issues.push(`Missing required 0.7+ core stage script(s): ${missingStages.join(', ')}.`);
+    }
+    return issues;
+  }
+
+  function formatCompatError(skinName, issues) {
+    return `Cannot load "${skinName}":\n- ${issues.join('\n- ')}\nPlease use a skin made for OpenTaiko 0.7.0.0 or newer.`;
+  }
+
   function resetSelection() {
     selectedFiles = [];
     selectedZipEntries = [];
@@ -501,7 +555,7 @@ function setupSkinUploadModal(FS, dataRoot, prog) {
     if (!skinModal) return;
     skinModal.classList.add('open');
     if (skinStatusEl) {
-      skinStatusEl.textContent = 'Choose a .zip skin archive or a folder containing SkinConfig.ini.';
+      skinStatusEl.textContent = 'Choose a .zip skin archive or a folder containing SkinConfig.ini (OpenTaiko 0.7.0.0+).';
       skinStatusEl.className = '';
     }
     if (skinConfirmBtn) skinConfirmBtn.disabled = true;
@@ -544,12 +598,33 @@ function setupSkinUploadModal(FS, dataRoot, prog) {
           }
           return;
         }
+        const { skinName, prefix } = detected;
+        const relPaths = entries
+          .map((e) => e.name.replace(/\\/g, '/'))
+          .filter((p) => !prefix || p.startsWith(prefix))
+          .map((p) => (prefix ? p.slice(prefix.length) : p));
+        const cfgEntry = entries.find((e) => {
+          const p = e.name.replace(/\\/g, '/');
+          return (!prefix || p.startsWith(prefix)) && (prefix ? p.slice(prefix.length) : p) === 'SkinConfig.ini';
+        });
+        let cfgText = null;
+        if (cfgEntry) {
+          cfgText = new TextDecoder('utf-8').decode(await extractZipEntry(cfgEntry));
+        }
+        const issues = validateSkinCompat(relPaths, cfgText);
+        if (issues.length > 0) {
+          if (skinStatusEl) {
+            skinStatusEl.textContent = formatCompatError(skinName, issues);
+            skinStatusEl.className = 'err';
+          }
+          return;
+        }
         selectedZipEntries = entries;
         selectedZipBaseName = baseName;
         sourceMode = 'zip';
         if (skinConfirmBtn) skinConfirmBtn.disabled = false;
         if (skinStatusEl) {
-          skinStatusEl.textContent = `Detected ZIP skin "${detected.skinName}" (${entries.length} files). Ready to import.`;
+          skinStatusEl.textContent = `Detected compatible ZIP skin "${skinName}" (${relPaths.length} files). Ready to import.`;
           skinStatusEl.className = 'ok';
         }
       } catch (e) {
@@ -563,12 +638,12 @@ function setupSkinUploadModal(FS, dataRoot, prog) {
   }
 
   if (skinInput) {
-    skinInput.addEventListener('change', () => {
+    skinInput.addEventListener('change', async () => {
       selectedZipEntries = [];
       selectedZipBaseName = '';
       if (skinZipInput) skinZipInput.value = '';
       selectedFiles = Array.from(skinInput.files || []);
-      sourceMode = selectedFiles.length > 0 ? 'folder' : 'none';
+      sourceMode = 'none';
       if (selectedFiles.length === 0) {
         if (skinConfirmBtn) skinConfirmBtn.disabled = true;
         if (skinStatusEl) { skinStatusEl.textContent = ''; skinStatusEl.className = ''; }
@@ -576,7 +651,6 @@ function setupSkinUploadModal(FS, dataRoot, prog) {
       }
       const detected = detectSkinRoot(selectedFiles.map((f) => f.webkitRelativePath || f.name));
       if (!detected) {
-        sourceMode = 'none';
         if (skinConfirmBtn) skinConfirmBtn.disabled = true;
         if (skinStatusEl) {
           skinStatusEl.textContent = 'SkinConfig.ini not found in selected folder.';
@@ -584,9 +658,32 @@ function setupSkinUploadModal(FS, dataRoot, prog) {
         }
         return;
       }
+      const { skinName, prefix } = detected;
+      const relPaths = selectedFiles
+        .map((f) => (f.webkitRelativePath || f.name).replace(/\\/g, '/'))
+        .filter((p) => !prefix || p.startsWith(prefix))
+        .map((p) => (prefix ? p.slice(prefix.length) : p));
+      const cfgFile = selectedFiles.find((f) => {
+        const p = (f.webkitRelativePath || f.name).replace(/\\/g, '/');
+        return (!prefix || p.startsWith(prefix)) && (prefix ? p.slice(prefix.length) : p) === 'SkinConfig.ini';
+      });
+      let cfgText = null;
+      if (cfgFile) {
+        cfgText = await cfgFile.text();
+      }
+      const issues = validateSkinCompat(relPaths, cfgText);
+      if (issues.length > 0) {
+        if (skinConfirmBtn) skinConfirmBtn.disabled = true;
+        if (skinStatusEl) {
+          skinStatusEl.textContent = formatCompatError(skinName, issues);
+          skinStatusEl.className = 'err';
+        }
+        return;
+      }
+      sourceMode = 'folder';
       if (skinConfirmBtn) skinConfirmBtn.disabled = false;
       if (skinStatusEl) {
-        skinStatusEl.textContent = `Detected skin "${detected.skinName}" (${selectedFiles.length} files). Ready to import.`;
+        skinStatusEl.textContent = `Detected compatible skin "${skinName}" (${relPaths.length} files). Ready to import.`;
         skinStatusEl.className = 'ok';
       }
     });
@@ -646,6 +743,11 @@ function setupSkinUploadModal(FS, dataRoot, prog) {
             skinStatusEl.className = 'ok';
           }
           setTimeout(closeModal, 1200);
+        } else if (typeof res === 'string' && res.startsWith('ERR:NOT_FOUND(')) {
+          if (skinStatusEl) {
+            skinStatusEl.textContent = `Skin "${safeSkinName}" was rejected by OpenTaiko 0.7.0.28.\nRequires SkinConfig.ini with Version >= 0.7.0.0 and Modules/Stages/_boot & _title/Script.lua.`;
+            skinStatusEl.className = 'err';
+          }
         } else {
           if (skinStatusEl) {
             skinStatusEl.textContent = `Import warning: ${res}`;
