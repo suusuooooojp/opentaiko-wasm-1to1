@@ -11,6 +11,7 @@ const bootProgressLineEl = document.getElementById('boot-progress-line');
 
 // Skin upload modal elements
 const skinModal = document.getElementById('skin-upload-modal');
+const skinZipInput = document.getElementById('skin-upload-zip');
 const skinInput = document.getElementById('skin-upload-input');
 const skinStatusEl = document.getElementById('skin-upload-status');
 const skinCancelBtn = document.getElementById('skin-upload-cancel');
@@ -359,32 +360,138 @@ async function mountGameData(FS, dataRoot) {
   return streamer;
 }
 
+function decodeZipFilename(bytes, isUtf8) {
+  if (isUtf8) {
+    return new TextDecoder('utf-8').decode(bytes);
+  }
+  // Try strict UTF-8 first, then fall back to Shift-JIS for legacy Japanese skin zips
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    try {
+      return new TextDecoder('shift_jis').decode(bytes);
+    } catch {
+      return new TextDecoder('utf-8').decode(bytes);
+    }
+  }
+}
+
+function parseZipEntries(arrayBuffer) {
+  const view = new DataView(arrayBuffer);
+  const bytes = new Uint8Array(arrayBuffer);
+  // Find End of Central Directory record (EOCD: 0x06054b50)
+  const minEocd = Math.max(0, bytes.length - 65557);
+  let eocdOffset = -1;
+  for (let i = bytes.length - 22; i >= minEocd; i--) {
+    if (view.getUint32(i, true) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset < 0) {
+    throw new Error('Invalid ZIP file (missing end-of-central-directory record).');
+  }
+  const totalEntries = view.getUint16(eocdOffset + 10, true);
+  const cdOffset = view.getUint32(eocdOffset + 16, true);
+  const entries = [];
+  let ptr = cdOffset;
+  for (let i = 0; i < totalEntries; i++) {
+    if (ptr + 46 > bytes.length || view.getUint32(ptr, true) !== 0x02014b50) {
+      throw new Error('Invalid ZIP file (corrupt central directory entry).');
+    }
+    const flags = view.getUint16(ptr + 8, true);
+    const method = view.getUint16(ptr + 10, true);
+    const compSize = view.getUint32(ptr + 20, true);
+    const uncompSize = view.getUint32(ptr + 24, true);
+    const nameLen = view.getUint16(ptr + 28, true);
+    const extraLen = view.getUint16(ptr + 30, true);
+    const commentLen = view.getUint16(ptr + 32, true);
+    const localHeaderOffset = view.getUint32(ptr + 42, true);
+    const rawName = bytes.subarray(ptr + 46, ptr + 46 + nameLen);
+    const name = decodeZipFilename(rawName, (flags & 0x0800) !== 0).replace(/\\/g, '/');
+    ptr += 46 + nameLen + extraLen + commentLen;
+
+    if (!name || name.endsWith('/')) continue;
+    if (name.startsWith('__MACOSX/') || name.includes('/__MACOSX/')) continue;
+    const parts = name.split('/').filter(Boolean);
+    if (parts.length === 0 || parts.some((p) => p === '..')) continue;
+
+    entries.push({
+      name: parts.join('/'),
+      method,
+      compSize,
+      uncompSize,
+      localHeaderOffset,
+      bytes,
+      view,
+    });
+  }
+  return entries;
+}
+
+async function extractZipEntry(entry) {
+  const { view, bytes, localHeaderOffset, compSize, method } = entry;
+  if (localHeaderOffset + 30 > bytes.length || view.getUint32(localHeaderOffset, true) !== 0x04034b50) {
+    throw new Error(`Corrupt local header for ${entry.name}`);
+  }
+  const nameLen = view.getUint16(localHeaderOffset + 26, true);
+  const extraLen = view.getUint16(localHeaderOffset + 28, true);
+  const dataStart = localHeaderOffset + 30 + nameLen + extraLen;
+  const compressed = bytes.subarray(dataStart, dataStart + compSize);
+  if (method === 0) {
+    return compressed.slice();
+  }
+  if (method === 8) {
+    if (typeof DecompressionStream === 'undefined') {
+      throw new Error('This browser does not support DecompressionStream("deflate-raw").');
+    }
+    const ds = new DecompressionStream('deflate-raw');
+    const writer = ds.writable.getWriter();
+    writer.write(compressed);
+    writer.close();
+    const outBuf = await new Response(ds.readable).arrayBuffer();
+    return new Uint8Array(outBuf);
+  }
+  throw new Error(`Unsupported ZIP compression method (${method}) for ${entry.name}`);
+}
+
 function setupSkinUploadModal(FS, dataRoot, prog) {
   let selectedFiles = [];
+  let selectedZipEntries = [];
+  let selectedZipBaseName = '';
+  let sourceMode = 'none'; // 'zip' | 'folder' | 'none'
 
-  function detectSkinRoot(files) {
-    let configFile = null;
-    for (const f of files) {
-      const rel = (f.webkitRelativePath || f.name).replace(/\\/g, '/');
+  function detectSkinRoot(paths, fallbackName = 'CustomSkin') {
+    let configInfo = null;
+    for (const relRaw of paths) {
+      const rel = relRaw.replace(/\\/g, '/');
       const parts = rel.split('/').filter(Boolean);
       const fname = parts[parts.length - 1];
-      if (fname.toLowerCase() === 'skinconfig.ini') {
-        if (!configFile || parts.length < configFile.depth) {
-          configFile = { file: f, parts, depth: parts.length };
+      if (fname && fname.toLowerCase() === 'skinconfig.ini') {
+        if (!configInfo || parts.length < configInfo.depth) {
+          configInfo = { parts, depth: parts.length };
         }
       }
     }
-    if (!configFile) return null;
-    const baseParts = configFile.parts.slice(0, -1);
-    const skinName = baseParts.length > 0 ? baseParts[baseParts.length - 1] : 'CustomSkin';
+    if (!configInfo) return null;
+    const baseParts = configInfo.parts.slice(0, -1);
+    const skinName = baseParts.length > 0 ? baseParts[baseParts.length - 1] : (fallbackName || 'CustomSkin');
     const prefix = baseParts.length > 0 ? baseParts.join('/') + '/' : '';
     return { skinName, prefix };
   }
 
+  function resetSelection() {
+    selectedFiles = [];
+    selectedZipEntries = [];
+    selectedZipBaseName = '';
+    sourceMode = 'none';
+    if (skinZipInput) skinZipInput.value = '';
+    if (skinInput) skinInput.value = '';
+  }
+
   function closeModal() {
     if (skinModal) skinModal.classList.remove('open');
-    selectedFiles = [];
-    if (skinInput) skinInput.value = '';
+    resetSelection();
     if (skinConfirmBtn) skinConfirmBtn.disabled = true;
     if (skinStatusEl) { skinStatusEl.textContent = ''; skinStatusEl.className = ''; }
     canvas.focus();
@@ -393,7 +500,10 @@ function setupSkinUploadModal(FS, dataRoot, prog) {
   function openModal() {
     if (!skinModal) return;
     skinModal.classList.add('open');
-    if (skinStatusEl) { skinStatusEl.textContent = 'Choose a skin folder containing SkinConfig.ini.'; skinStatusEl.className = ''; }
+    if (skinStatusEl) {
+      skinStatusEl.textContent = 'Choose a .zip skin archive or a folder containing SkinConfig.ini.';
+      skinStatusEl.className = '';
+    }
     if (skinConfirmBtn) skinConfirmBtn.disabled = true;
   }
 
@@ -404,16 +514,69 @@ function setupSkinUploadModal(FS, dataRoot, prog) {
     });
   }
 
+  if (skinZipInput) {
+    skinZipInput.addEventListener('change', async () => {
+      const zipFile = skinZipInput.files && skinZipInput.files[0];
+      selectedFiles = [];
+      if (skinInput) skinInput.value = '';
+      selectedZipEntries = [];
+      selectedZipBaseName = '';
+      sourceMode = 'none';
+      if (!zipFile) {
+        if (skinConfirmBtn) skinConfirmBtn.disabled = true;
+        if (skinStatusEl) { skinStatusEl.textContent = ''; skinStatusEl.className = ''; }
+        return;
+      }
+      if (skinConfirmBtn) skinConfirmBtn.disabled = true;
+      if (skinStatusEl) {
+        skinStatusEl.textContent = `Reading ${zipFile.name}...`;
+        skinStatusEl.className = '';
+      }
+      try {
+        const buf = await zipFile.arrayBuffer();
+        const entries = parseZipEntries(buf);
+        const baseName = zipFile.name.replace(/\.zip$/i, '').trim() || 'CustomSkin';
+        const detected = detectSkinRoot(entries.map((e) => e.name), baseName);
+        if (!detected) {
+          if (skinStatusEl) {
+            skinStatusEl.textContent = 'SkinConfig.ini not found inside the selected .zip file.';
+            skinStatusEl.className = 'err';
+          }
+          return;
+        }
+        selectedZipEntries = entries;
+        selectedZipBaseName = baseName;
+        sourceMode = 'zip';
+        if (skinConfirmBtn) skinConfirmBtn.disabled = false;
+        if (skinStatusEl) {
+          skinStatusEl.textContent = `Detected ZIP skin "${detected.skinName}" (${entries.length} files). Ready to import.`;
+          skinStatusEl.className = 'ok';
+        }
+      } catch (e) {
+        console.error('[skin-upload] zip parse error:', e);
+        if (skinStatusEl) {
+          skinStatusEl.textContent = `Failed to read ZIP: ${e?.message || e}`;
+          skinStatusEl.className = 'err';
+        }
+      }
+    });
+  }
+
   if (skinInput) {
     skinInput.addEventListener('change', () => {
+      selectedZipEntries = [];
+      selectedZipBaseName = '';
+      if (skinZipInput) skinZipInput.value = '';
       selectedFiles = Array.from(skinInput.files || []);
+      sourceMode = selectedFiles.length > 0 ? 'folder' : 'none';
       if (selectedFiles.length === 0) {
         if (skinConfirmBtn) skinConfirmBtn.disabled = true;
         if (skinStatusEl) { skinStatusEl.textContent = ''; skinStatusEl.className = ''; }
         return;
       }
-      const detected = detectSkinRoot(selectedFiles);
+      const detected = detectSkinRoot(selectedFiles.map((f) => f.webkitRelativePath || f.name));
       if (!detected) {
+        sourceMode = 'none';
         if (skinConfirmBtn) skinConfirmBtn.disabled = true;
         if (skinStatusEl) {
           skinStatusEl.textContent = 'SkinConfig.ini not found in selected folder.';
@@ -431,8 +594,14 @@ function setupSkinUploadModal(FS, dataRoot, prog) {
 
   if (skinConfirmBtn) {
     skinConfirmBtn.addEventListener('click', async () => {
-      if (selectedFiles.length === 0) return;
-      const detected = detectSkinRoot(selectedFiles);
+      const paths = sourceMode === 'zip'
+        ? selectedZipEntries.map((e) => e.name)
+        : sourceMode === 'folder'
+          ? selectedFiles.map((f) => f.webkitRelativePath || f.name)
+          : [];
+      if (paths.length === 0) return;
+
+      const detected = detectSkinRoot(paths, sourceMode === 'zip' ? selectedZipBaseName : 'CustomSkin');
       if (!detected) return;
 
       skinConfirmBtn.disabled = true;
@@ -445,22 +614,26 @@ function setupSkinUploadModal(FS, dataRoot, prog) {
       let written = 0;
       let totalBytes = 0;
       try {
-        for (let i = 0; i < selectedFiles.length; i++) {
-          const f = selectedFiles[i];
-          const relRaw = (f.webkitRelativePath || f.name).replace(/\\/g, '/');
-          if (prefix && !relRaw.startsWith(prefix)) continue;
-          const rel = prefix ? relRaw.slice(prefix.length) : relRaw;
+        const totalCount = sourceMode === 'zip' ? selectedZipEntries.length : selectedFiles.length;
+        for (let i = 0; i < totalCount; i++) {
+          const rawPath = (sourceMode === 'zip'
+            ? selectedZipEntries[i].name
+            : (selectedFiles[i].webkitRelativePath || selectedFiles[i].name)).replace(/\\/g, '/');
+          if (prefix && !rawPath.startsWith(prefix)) continue;
+          const rel = prefix ? rawPath.slice(prefix.length) : rawPath;
           if (!rel || rel.endsWith('/')) continue;
           const fullPath = `${targetRoot}/${rel}`;
           const dir = fullPath.slice(0, fullPath.lastIndexOf('/'));
           try { FS.mkdirTree(dir); } catch {}
-          const buf = new Uint8Array(await f.arrayBuffer());
+          const buf = sourceMode === 'zip'
+            ? await extractZipEntry(selectedZipEntries[i])
+            : new Uint8Array(await selectedFiles[i].arrayBuffer());
           FS.writeFile(fullPath, buf);
           written++;
           totalBytes += buf.byteLength;
-          if (written % 25 === 0 || i === selectedFiles.length - 1) {
+          if (written % 25 === 0 || i === totalCount - 1) {
             if (skinStatusEl) {
-              skinStatusEl.textContent = `Writing ${written}/${selectedFiles.length} files (${(totalBytes / (1024 * 1024)).toFixed(1)} MB)...`;
+              skinStatusEl.textContent = `Writing ${written}/${totalCount} files (${(totalBytes / (1024 * 1024)).toFixed(1)} MB)...`;
               skinStatusEl.className = '';
             }
           }

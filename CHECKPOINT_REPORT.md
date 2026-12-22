@@ -431,3 +431,29 @@
   3. **フォント・色・UI レイアウト**: CJK/ハングル/キリル文字を含め、Language Select / Title Menu / Dan Dojo / Taiko Towers の描画はデスクトップ版とほぼ完全一致。
 - **未比較項目（正直な記載）**:
   - 選曲画面（`Katharsis`）・難易度選択・演奏中（打鍵・判定・スコア・ゲージ）・リザルト画面のデスクトップ並列撮影は次工程（`My Room` の 3D アイソメトリック描画がデスクトップで正常起動することまで確認済み）。
+
+## Checkpoint 38 — `.zip` スキン選択不可バグ修正 & デスクトップ vs WASM 並列比較画像（9 画面）追加
+- **発見・修正した実バグ (`OpenTaiko.Wasm/wwwroot/index.html`, `main.js` → `render-dist/wwwroot/` 同期)**:
+  - **現象**: スキンアップロードモーダルで `.zip` ファイルがグレーアウトして選択できなかった。
+  - **原因**: `<input id="skin-upload-input" type="file" webkitdirectory directory multiple />` がフォルダ専用 (`webkitdirectory`) になっており、ファイルピッカーで `.zip` が常に選択不可になっていた。
+  - **修正**:
+    - `index.html`: **ZIP ファイル用 `<input id="skin-upload-zip" type="file" accept=".zip,application/zip,application/x-zip-compressed" />`** と **フォルダ用 `<input id="skin-upload-input" ... webkitdirectory />`** の両方を配置。
+    - `main.js`: 外部ライブラリなし・ブラウザ標準 `DecompressionStream('deflate-raw')` ベースの `parseZipEntries()` / `extractZipEntry()` を実装。
+      - `STORED` (`method=0`) および `DEFLATE` (`method=8`) 対応。
+      - 日本語ファイル名 ZIP 向けに UTF-8 → Shift-JIS フォールバック対応。
+      - `__MACOSX/` 除外・`..` パストラバーサル防止。
+      - `SkinConfig.ini` が ZIP ルート直下にある場合は ZIP ファイル名をスキン名に使用。
+  - **検証**:
+    - `node --check OpenTaiko.Wasm/wwwroot/main.js`: OK
+    - 単体テスト（Python `zipfile` 生成の DEFLATE/STORED + `__MACOSX/` 混在 ZIP）: `ZIP_EXTRACTOR_UNIT_TEST_OK`
+    - C# 側変更なしのため `.wasm` 再ビルド不要。
+- **デスクトップ (`linux-x64` / GLES 3.1) vs WASM (`WebGL2`) 並列比較画像を `docs/screenshots/side_by_side/` に追加（9 画面）**:
+  - `sbs_01_lang_select.png` (99.38% ±2px)
+  - `sbs_03_dan_dojo_cards.png` (0.57 MAE / 37.86 dB / 94.98% ±2px)
+  - `sbs_04_standard_dan.png` (0.56 MAE / 34.02 dB / 98.06% ±2px)
+  - `sbs_06_config_ui.png` (4.44 MAE / 21.76 dB / 90.67% ±2px)
+  - `sbs_07_player_count.png` (1.41 MAE / 27.12 dB / 93.34% ±2px)
+  - `sbs_09_difficulty_easy.png`
+  - `sbs_10_gameplay_playing.png` (80.74% ±2px)
+  - `sbs_11_gameplay_mid.png` (79.56% ±2px)
+  - `sbs_12_pause_menu.png` (7.91 MAE / 18.80 dB / 85.24% ±2px)

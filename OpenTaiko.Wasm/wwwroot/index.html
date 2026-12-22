@@ -139,16 +139,30 @@
       font-family: 'Consolas', monospace;
       color: #ffd479;
     }
-    #skin-upload-input {
+    .skin-upload-picker {
+      display: block;
+      margin-bottom: 10px;
+    }
+    .skin-upload-picker-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: #d6d6e2;
+      margin-bottom: 4px;
+    }
+    .skin-upload-file-input {
       display: block;
       width: 100%;
-      margin-bottom: 12px;
       padding: 10px;
       border: 1px dashed #4f4f60;
       border-radius: 6px;
       background: #1b1b22;
       color: #e6e6f0;
       font-size: 13px;
+      cursor: pointer;
+    }
+    .skin-upload-file-input:hover {
+      border-color: #7c8cff;
     }
     #skin-upload-status {
       min-height: 20px;
@@ -206,8 +220,15 @@
   <div id="skin-upload-modal" role="dialog" aria-modal="true" aria-labelledby="skin-upload-title">
     <div id="skin-upload-dialog">
       <h2 id="skin-upload-title">Upload Custom Skin</h2>
-      <p>Select a skin folder containing <code>SkinConfig.ini</code>. All files will be imported into <code>System/&lt;SkinName&gt;/</code> in browser memory and registered in the theme selector.</p>
-      <input id="skin-upload-input" type="file" webkitdirectory directory multiple />
+      <p>Select a skin <code>.zip</code> file or an extracted folder containing <code>SkinConfig.ini</code>. Files are imported into <code>System/&lt;SkinName&gt;/</code> in browser memory and registered in the theme selector.</p>
+      <label class="skin-upload-picker" for="skin-upload-zip">
+        <span class="skin-upload-picker-label">ZIP file (<code>.zip</code>)</span>
+        <input id="skin-upload-zip" class="skin-upload-file-input" type="file" accept=".zip,application/zip,application/x-zip-compressed" />
+      </label>
+      <label class="skin-upload-picker" for="skin-upload-input">
+        <span class="skin-upload-picker-label">Or select a skin folder</span>
+        <input id="skin-upload-input" class="skin-upload-file-input" type="file" webkitdirectory directory multiple />
+      </label>
       <div id="skin-upload-status"></div>
       <div id="skin-upload-actions">
         <button type="button" id="skin-upload-cancel">Cancel</button>
