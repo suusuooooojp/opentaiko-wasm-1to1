@@ -387,3 +387,47 @@
   - レイアウト・フォント・色・枠線・影・ネームプレート・カード配置ともに、デスクトップ版と WASM 版で実用上完全に一致。
   - 残る微小な差分（MAE `0.54〜2.87/255`）は、`1026×577 → 1280×720` のリサンプリング差および背景アニメーション（Taiko Towers の雲、段位道場の光の揺らぎ）のフレーム位相のみに起因する。
   - デスクトップ側の `My Room` 描画・起動にも成功（`Config` / `Performance Mode` / 演奏中の並列撮影は未実施）。
+
+## Checkpoint 36 — 実機デスクトップ版 (`linux-x64` / `GLES 3.1`) との並列比較
+- **検証方法（本物のネイティブデスクトップ起動に成功）**:
+  - `/tmp/dotnet` に `.NET 10.0.405` SDK を導入し、`OpenTaiko-src/OpenTaiko/OpenTaiko.csproj` を `linux-x64` / `Release` で `/tmp/ot-desktop-out` にビルド（`0 Error(s)`、`41.56s`、`/workspace` は非汚染）。
+  - システムに `libegl1` / `libgles2` / `libegl-mesa0` / `libgl1-mesa-dri` と `xdotool` を導入し、`Xvfb :99` (1280×720×24) + `LIBGL_ALWAYS_SOFTWARE=1` (Mesa llvmpipe) + `ALSA_CONFIG_PATH=/tmp/asound.conf` (`type null`) で `OpenTaiko.dll -w sdl -p opengl` を **`GLES context created: 3.1`** / **`起動所要時間: 00:00:00.1378197`** で実起動・操作・撮影。
+  - `ffmpeg` (`hstack` + `ssim` / `psnr`) でデスクトップ版（左）とブラウザ WASM 版（右）の並列比較画像を生成し、`docs/screenshots/side_by_side/` に保存。
+- **定量比較結果（16:9 実描画領域ベース）**:
+  - **Title Menu** (`sbs_02_title_menu.png`): **SSIM = `0.985973` (98.6%)**, **PSNR = `30.92 dB`**
+  - **The Fox Dojo** (`sbs_03_dan_dojo.png`): **SSIM = `0.969264` (96.9%)**, **PSNR = `31.47 dB`**
+  - **Survival Mode / Taiko Towers** (`sbs_04_taiko_towers.png`): **SSIM = `0.957570` (95.8%)**, **PSNR = `30.08 dB`**
+  - **Language Select** (`sbs_01_lang_select.png`): **SSIM = `0.942124` (94.2%)**, **PSNR = `18.74 dB`**（黒背景のため無クロップ計測）
+  - **Config UI** (`sbs_05_config_ui.png`): **SSIM = `0.904529` (90.5%)**, **PSNR = `21.92 dB`**
+  - *(注: WASM 側スクリーンショットの `--window-size=1280,720` はヘッドレス Chrome の実効ビューポートが `1280×577` となるため、左右に黒ピラーボックス `127px` が入った状態。`crop=1026:577:127:0,scale=1280:720` で実描画領域を揃えて計測)*
+- **目視で確認された実差分（Config UI 等）**:
+  1. **アスペクト比**: ビューポートが 16:9 より横長（例: `1280×577`）のとき、WASM 側は正常に左右黒帯（ピラーボックス）で 16:9 を維持。
+  2. **Config UI (`sbs_05_config_ui.png`)**:
+     - `Graphics API`: Desktop は `Vulkan`、WASM は `WebGL2 (Browser)`（意図通りのブラウザ表示）。
+     - `VSync Mode` / `Lane Background Opacity`: Desktop に表示、WASM は `Frame Rate: Unlimited`（`requestAnimationFrame` 制御のためブラウザ専用項目）。
+     - `Reset Soundtrack Download Choice`: WASM 側にのみ表示（`Songs & Maintenance` セクションの差分）。
+  3. **フォント・色・UI レイアウト**: CJK/ハングル/キリル文字を含め、Language Select / Title Menu / Dan Dojo / Taiko Towers の描画はデスクトップ版とほぼ完全一致。
+- **未比較項目（正直な記載）**:
+  - 選曲画面（`Katharsis`）・難易度選択・演奏中（打鍵・判定・スコア・ゲージ）・リザルト画面のデスクトップ並列撮影は次工程（`My Room` の 3D アイソメトリック描画がデスクトップで正常起動することまで確認済み）。
+
+## Checkpoint 36 — 実機デスクトップ版 (`linux-x64` / `GLES 3.1`) との並列比較
+- **検証方法（本物のネイティブデスクトップ起動に成功）**:
+  - `/tmp/dotnet` に `.NET 10.0.405` SDK を導入し、`OpenTaiko-src/OpenTaiko/OpenTaiko.csproj` を `linux-x64` / `Release` で `/tmp/ot-desktop-out` にビルド（`0 Error(s)`、`41.56s`、`/workspace` は非汚染）。
+  - システムに `libegl1` / `libgles2` / `libegl-mesa0` / `libgl1-mesa-dri` と `xdotool` を導入し、`Xvfb :99` (1280×720×24) + `LIBGL_ALWAYS_SOFTWARE=1` (Mesa llvmpipe) + `ALSA_CONFIG_PATH=/tmp/asound.conf` (`type null`) で `OpenTaiko.dll -w sdl -p opengl` を **`GLES context created: 3.1`** / **`起動所要時間: 00:00:00.1378197`** で実起動・操作・撮影。
+  - `ffmpeg` (`hstack` + `ssim` / `psnr`) でデスクトップ版（左）とブラウザ WASM 版（右）の並列比較画像を生成し、`docs/screenshots/side_by_side/` に保存。
+- **定量比較結果（16:9 実描画領域ベース）**:
+  - **Title Menu** (`sbs_02_title_menu.png`): **SSIM = `0.985973` (98.6%)**, **PSNR = `30.92 dB`**
+  - **The Fox Dojo** (`sbs_03_dan_dojo.png`): **SSIM = `0.969264` (96.9%)**, **PSNR = `31.47 dB`**
+  - **Survival Mode / Taiko Towers** (`sbs_04_taiko_towers.png`): **SSIM = `0.957570` (95.8%)**, **PSNR = `30.08 dB`**
+  - **Language Select** (`sbs_01_lang_select.png`): **SSIM = `0.942124` (94.2%)**, **PSNR = `18.74 dB`**（黒背景のため無クロップ計測）
+  - **Config UI** (`sbs_05_config_ui.png`): **SSIM = `0.904529` (90.5%)**, **PSNR = `21.92 dB`**
+  - *(注: WASM 側スクリーンショットの `--window-size=1280,720` はヘッドレス Chrome の実効ビューポートが `1280×577` となるため、左右に黒ピラーボックス `127px` が入った状態。`crop=1026:577:127:0,scale=1280:720` で実描画領域を揃えて計測)*
+- **目視で確認された実差分（Config UI 等）**:
+  1. **アスペクト比**: ビューポートが 16:9 より横長（例: `1280×577`）のとき、WASM 側は正常に左右黒帯（ピラーボックス）で 16:9 を維持。
+  2. **Config UI (`sbs_05_config_ui.png`)**:
+     - `Graphics API`: Desktop は `Vulkan`、WASM は `WebGL2 (Browser)`（意図通りのブラウザ表示）。
+     - `VSync Mode` / `Lane Background Opacity`: Desktop に表示、WASM は `Frame Rate: Unlimited`（`requestAnimationFrame` 制御のためブラウザ専用項目）。
+     - `Reset Soundtrack Download Choice`: WASM 側にのみ表示（`Songs & Maintenance` セクションの差分）。
+  3. **フォント・色・UI レイアウト**: CJK/ハングル/キリル文字を含め、Language Select / Title Menu / Dan Dojo / Taiko Towers の描画はデスクトップ版とほぼ完全一致。
+- **未比較項目（正直な記載）**:
+  - 選曲画面（`Katharsis`）・難易度選択・演奏中（打鍵・判定・スコア・ゲージ）・リザルト画面のデスクトップ並列撮影は次工程（`My Room` の 3D アイソメトリック描画がデスクトップで正常起動することまで確認済み）。
