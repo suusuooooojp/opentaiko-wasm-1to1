@@ -140,20 +140,6 @@ function isBootCritical(relPath) {
     const low = relPath.toLowerCase();
     return CHART_META_EXTS.some((ext) => low.endsWith(ext));
   }
-  const moshirPrefix = 'System/Theme - Moshir (OWM Base)/';
-  if (relPath.startsWith(moshirPrefix)) {
-    const sub = relPath.slice(moshirPrefix.length);
-    if (!sub.includes('/')) return true;
-    if (sub.startsWith('Sounds/')) return true;
-    if (sub.startsWith('Graphics/0_Startup/')) return true;
-    if (sub.startsWith('Graphics/1_Title/')) return true;
-    if (sub.startsWith('Graphics/2_Config/')) return true;
-    if (sub.startsWith('Graphics/3_DaniSelect/')) return true;
-    if (sub.startsWith('Graphics/6_Result/')) return true;
-    if (sub.startsWith('Graphics/8_TowerResult/')) return true;
-    if (sub.startsWith('Graphics/') && !sub.slice('Graphics/'.length).includes('/')) return true;
-    return false;
-  }
   const skin = 'System/Open-World Memories/';
   if (relPath.startsWith(skin)) {
     const sub = relPath.slice(skin.length);
@@ -319,8 +305,7 @@ function createAssetStreamer(FS, dataRoot, manifest) {
           p.startsWith('System/Open-World Memories/Fonts/ResourceHanRoundedCN-') ||
           p.startsWith('System/Open-World Memories/Modules/Stages/pagoda/') ||
           p.startsWith('System/Open-World Memories/Modules/Stages/secret_vault_rw/') ||
-          p.startsWith('System/Open-World Memories/Modules/Stages/coin_shop/') ||
-          p.startsWith('System/Theme - Moshir (OWM Base)/')
+          p.startsWith('System/Open-World Memories/Modules/Stages/coin_shop/')
         ) {
           p4Rest.push(entry);
         }
@@ -335,72 +320,6 @@ function createAssetStreamer(FS, dataRoot, manifest) {
       return loadBatch(critical, 8, 'tier1-boot', onProgress);
     },
   };
-}
-
-function setupSkinOverlays(FS, dataRoot, manifest) {
-  const allFiles = manifest.files || [];
-  const overlayManifests = allFiles
-    .map((e) => e[0])
-    .filter((p) => p.startsWith('System/') && p.endsWith('/overlay-manifest.json'));
-  const TEXT_EXT_RE = /\.(ini|lua|json|txt|def|xml)$/i;
-
-  for (const manifestRel of overlayManifests) {
-    const fullManifestPath = `${dataRoot}/${manifestRel}`;
-    let meta;
-    try {
-      const raw = FS.readFile(fullManifestPath, { encoding: 'utf8' });
-      meta = JSON.parse(raw);
-    } catch (e) {
-      console.warn('[skin-overlay] failed to read', manifestRel, e?.message || e);
-      continue;
-    }
-    const baseName = meta.base || 'Open-World Memories';
-    const skinDirRel = manifestRel.slice(0, -'/overlay-manifest.json'.length);
-    const basePrefix = `System/${baseName}/`;
-    const overrideSet = new Set((meta.files || []).map((f) => f.replace(/\\/g, '/')));
-    overrideSet.add('overlay-manifest.json');
-
-    let copiedText = 0;
-    let linked = 0;
-    let skippedMissing = 0;
-    for (const [relPath] of allFiles) {
-      if (!relPath.startsWith(basePrefix)) continue;
-      const sub = relPath.slice(basePrefix.length);
-      if (overrideSet.has(sub)) continue;
-      const src = `${dataRoot}/${relPath}`;
-      const dst = `${dataRoot}/${skinDirRel}/${sub}`;
-      // Never create dangling symlinks to files not yet loaded in MEMFS
-      try {
-        FS.stat(src);
-      } catch {
-        skippedMissing++;
-        continue;
-      }
-      const dir = dst.slice(0, dst.lastIndexOf('/'));
-      try { FS.mkdirTree(dir); } catch {}
-      try {
-        FS.lstat(dst);
-        continue; // already exists (real overlay file)
-      } catch {}
-      if (TEXT_EXT_RE.test(sub)) {
-        try {
-          FS.writeFile(dst, FS.readFile(src));
-          copiedText++;
-          continue;
-        } catch (e) {
-          console.warn('[skin-overlay] copy failed:', dst, e?.message || e);
-        }
-      }
-      try {
-        FS.symlink(src, dst);
-        linked++;
-      } catch (e) {
-        console.warn('[skin-overlay] symlink failed:', dst, e?.message || e);
-      }
-    }
-    appendBootLog(`[skin] Overlay "${meta.skinName || skinDirRel}" ready (${overrideSet.size - 1} replaced, ${copiedText} cfg/lua copied, ${linked} linked, ${skippedMissing} deferred)`, 'log-ok');
-    console.log(`[skin-overlay] "${skinDirRel}" ready: ${overrideSet.size - 1} overrides, ${copiedText} copied, ${linked} symlinks, ${skippedMissing} deferred -> ${basePrefix}`);
-  }
 }
 
 async function mountGameData(FS, dataRoot) {
@@ -436,7 +355,6 @@ async function mountGameData(FS, dataRoot) {
     }
   });
   const s = streamer.getStats();
-  setupSkinOverlays(FS, dataRoot, manifest);
   appendBootLog(`[fs] Tier 1 ready: ${s.loadedFiles}/${s.totalFiles} files (${s.loadedMB.toFixed(1)} MB)`, 'log-ok');
   console.log(`[boot] Preloaded ${s.loadedFiles}/${s.totalFiles} tier1 assets (${s.loadedMB.toFixed(1)} MB) into ${dataRoot}`);
   return streamer;
@@ -976,43 +894,6 @@ async function boot() {
     }
 
     await restorePersistentFiles();
-
-    // Ensure default skin is Open-World Memories when Config.ini has no valid SkinPath,
-    // while preserving any explicit user selection (e.g. Theme - Moshir (OWM Base)).
-    (function ensureDefaultSkinConfig() {
-      const DEFAULT_SKIN_REL = './Open-World Memories/';
-      const cfgPath = `${dataRoot}/Config.ini`;
-      try {
-        const st = Module.FS.analyzePath(cfgPath);
-        if (!st.exists) {
-          Module.FS.writeFile(cfgPath, `[System]\r\nSkinPath=${DEFAULT_SKIN_REL}\r\n`);
-          appendBootLog(`[skin] Default Config.ini initialized -> ${DEFAULT_SKIN_REL}`, 'log-dim');
-          return;
-        }
-        let text = Module.FS.readFile(cfgPath, { encoding: 'utf8' });
-        const m = text.match(/^[ \t]*SkinPath[ \t]*=[ \t]*(.*?)[ \t]*\r?$/m);
-        if (m) {
-          const val = (m[1] || '').trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
-          if (val) {
-            const candidate = `${dataRoot}/System/${val}/SkinConfig.ini`;
-            if (Module.FS.analyzePath(candidate).exists) return;
-          }
-          text = text.replace(/^[ \t]*SkinPath[ \t]*=.*?\r?$/m, `SkinPath=${DEFAULT_SKIN_REL}`);
-          Module.FS.writeFile(cfgPath, text);
-          appendBootLog(`[skin] Reset invalid/empty SkinPath -> ${DEFAULT_SKIN_REL}`, 'log-dim');
-          return;
-        }
-        if (/^\[System\]\s*$/m.test(text)) {
-          text = text.replace(/^(\[System\]\s*\r?\n)/m, `$1SkinPath=${DEFAULT_SKIN_REL}\r\n`);
-        } else {
-          text = `[System]\r\nSkinPath=${DEFAULT_SKIN_REL}\r\n` + text;
-        }
-        Module.FS.writeFile(cfgPath, text);
-        appendBootLog(`[skin] Set default SkinPath -> ${DEFAULT_SKIN_REL}`, 'log-dim');
-      } catch (e) {
-        console.warn('[skin] ensureDefaultSkinConfig failed:', e);
-      }
-    })();
 
     setStatus('Initializing OpenTaiko WebGL2 engine...');
     appendBootLog('[gl] Initializing WebGL2 + Lua + Web Audio engine...', 'log-dim');
