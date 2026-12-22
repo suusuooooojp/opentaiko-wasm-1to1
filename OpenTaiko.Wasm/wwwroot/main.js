@@ -140,11 +140,19 @@ function isBootCritical(relPath) {
     const low = relPath.toLowerCase();
     return CHART_META_EXTS.some((ext) => low.endsWith(ext));
   }
-  if (
-    relPath === 'System/Moshir (OWM Base)/SkinConfig.ini' ||
-    relPath === 'System/Moshir (OWM Base)/overlay-manifest.json'
-  ) {
-    return true;
+  const moshirPrefix = 'System/Moshir (OWM Base)/';
+  if (relPath.startsWith(moshirPrefix)) {
+    const sub = relPath.slice(moshirPrefix.length);
+    if (!sub.includes('/')) return true;
+    if (sub.startsWith('Sounds/')) return true;
+    if (sub.startsWith('Graphics/0_Startup/')) return true;
+    if (sub.startsWith('Graphics/1_Title/')) return true;
+    if (sub.startsWith('Graphics/2_Config/')) return true;
+    if (sub.startsWith('Graphics/3_DaniSelect/')) return true;
+    if (sub.startsWith('Graphics/6_Result/')) return true;
+    if (sub.startsWith('Graphics/8_TowerResult/')) return true;
+    if (sub.startsWith('Graphics/') && !sub.slice('Graphics/'.length).includes('/')) return true;
+    return false;
   }
   const skin = 'System/Open-World Memories/';
   if (relPath.startsWith(skin)) {
@@ -329,6 +337,72 @@ function createAssetStreamer(FS, dataRoot, manifest) {
   };
 }
 
+function setupSkinOverlays(FS, dataRoot, manifest) {
+  const allFiles = manifest.files || [];
+  const overlayManifests = allFiles
+    .map((e) => e[0])
+    .filter((p) => p.startsWith('System/') && p.endsWith('/overlay-manifest.json'));
+  const TEXT_EXT_RE = /\.(ini|lua|json|txt|def|xml)$/i;
+
+  for (const manifestRel of overlayManifests) {
+    const fullManifestPath = `${dataRoot}/${manifestRel}`;
+    let meta;
+    try {
+      const raw = FS.readFile(fullManifestPath, { encoding: 'utf8' });
+      meta = JSON.parse(raw);
+    } catch (e) {
+      console.warn('[skin-overlay] failed to read', manifestRel, e?.message || e);
+      continue;
+    }
+    const baseName = meta.base || 'Open-World Memories';
+    const skinDirRel = manifestRel.slice(0, -'/overlay-manifest.json'.length);
+    const basePrefix = `System/${baseName}/`;
+    const overrideSet = new Set((meta.files || []).map((f) => f.replace(/\\/g, '/')));
+    overrideSet.add('overlay-manifest.json');
+
+    let copiedText = 0;
+    let linked = 0;
+    let skippedMissing = 0;
+    for (const [relPath] of allFiles) {
+      if (!relPath.startsWith(basePrefix)) continue;
+      const sub = relPath.slice(basePrefix.length);
+      if (overrideSet.has(sub)) continue;
+      const src = `${dataRoot}/${relPath}`;
+      const dst = `${dataRoot}/${skinDirRel}/${sub}`;
+      // Never create dangling symlinks to files not yet loaded in MEMFS
+      try {
+        FS.stat(src);
+      } catch {
+        skippedMissing++;
+        continue;
+      }
+      const dir = dst.slice(0, dst.lastIndexOf('/'));
+      try { FS.mkdirTree(dir); } catch {}
+      try {
+        FS.lstat(dst);
+        continue; // already exists (real overlay file)
+      } catch {}
+      if (TEXT_EXT_RE.test(sub)) {
+        try {
+          FS.writeFile(dst, FS.readFile(src));
+          copiedText++;
+          continue;
+        } catch (e) {
+          console.warn('[skin-overlay] copy failed:', dst, e?.message || e);
+        }
+      }
+      try {
+        FS.symlink(src, dst);
+        linked++;
+      } catch (e) {
+        console.warn('[skin-overlay] symlink failed:', dst, e?.message || e);
+      }
+    }
+    appendBootLog(`[skin] Overlay "${meta.skinName || skinDirRel}" ready (${overrideSet.size - 1} replaced, ${copiedText} cfg/lua copied, ${linked} linked, ${skippedMissing} deferred)`, 'log-ok');
+    console.log(`[skin-overlay] "${skinDirRel}" ready: ${overrideSet.size - 1} overrides, ${copiedText} copied, ${linked} symlinks, ${skippedMissing} deferred -> ${basePrefix}`);
+  }
+}
+
 async function mountGameData(FS, dataRoot) {
   setStatus('Loading OpenTaiko game data manifest...');
   appendBootLog('[fs] Fetching asset manifest ./fs-manifest.json ...', 'log-dim');
@@ -361,53 +435,6 @@ async function mountGameData(FS, dataRoot) {
       appendBootLog(`[fs] OK   ${String(done).padStart(4, ' ')}/${total} (${mb.padStart(5, ' ')} MB)  ${relPath}`, 'log-dim');
     }
   });
-function setupSkinOverlays(FS, dataRoot, manifest) {
-  const allFiles = manifest.files || [];
-  const overlayManifests = allFiles
-    .map((e) => e[0])
-    .filter((p) => p.startsWith('System/') && p.endsWith('/overlay-manifest.json'));
-
-  for (const manifestRel of overlayManifests) {
-    const fullManifestPath = `${dataRoot}/${manifestRel}`;
-    let meta;
-    try {
-      const raw = FS.readFile(fullManifestPath, { encoding: 'utf8' });
-      meta = JSON.parse(raw);
-    } catch (e) {
-      console.warn('[skin-overlay] failed to read', manifestRel, e?.message || e);
-      continue;
-    }
-    const baseName = meta.base || 'Open-World Memories';
-    const skinDirRel = manifestRel.slice(0, -'/overlay-manifest.json'.length);
-    const basePrefix = `System/${baseName}/`;
-    const overrideSet = new Set((meta.files || []).map((f) => f.replace(/\\/g, '/')));
-    overrideSet.add('overlay-manifest.json');
-
-    let linked = 0;
-    for (const [relPath] of allFiles) {
-      if (!relPath.startsWith(basePrefix)) continue;
-      const sub = relPath.slice(basePrefix.length);
-      if (overrideSet.has(sub)) continue;
-      const src = `${dataRoot}/${relPath}`;
-      const dst = `${dataRoot}/${skinDirRel}/${sub}`;
-      const dir = dst.slice(0, dst.lastIndexOf('/'));
-      try { FS.mkdirTree(dir); } catch {}
-      try {
-        FS.lstat(dst);
-        continue; // already exists (e.g. real file)
-      } catch {}
-      try {
-        FS.symlink(src, dst);
-        linked++;
-      } catch (e) {
-        console.warn('[skin-overlay] symlink failed:', dst, e?.message || e);
-      }
-    }
-    appendBootLog(`[skin] Overlay "${meta.skinName || skinDirRel}" ready (${overrideSet.size - 1} replaced, ${linked} linked from ${baseName})`, 'log-ok');
-    console.log(`[skin-overlay] "${skinDirRel}" ready: ${overrideSet.size - 1} overrides, ${linked} symlinks -> ${basePrefix}`);
-  }
-}
-
   const s = streamer.getStats();
   setupSkinOverlays(FS, dataRoot, manifest);
   appendBootLog(`[fs] Tier 1 ready: ${s.loadedFiles}/${s.totalFiles} files (${s.loadedMB.toFixed(1)} MB)`, 'log-ok');

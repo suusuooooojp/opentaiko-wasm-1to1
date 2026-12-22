@@ -476,3 +476,19 @@
   - `node --check OpenTaiko.Wasm/wwwroot/main.js`: OK
   - `setupSkinOverlays()` 単体テスト: `MOSHIR_OVERLAY_UNIT_TEST_OK`（`464 replaced, 3222 linked`、`_boot`/`_title` シンボリックリンク確認、`Judge_Meter.png` オーバーライド確認）
   - 不正 PNG チェック: `Total invalid PNGs: 0`
+
+## Checkpoint 41 — `Error Code 0002 (ENO_SKINNOTFOUND)` 修正
+- **原因**:
+  - `Config.ini` にスキン未指定の場合、`CSkin.ReloadSkinPaths()` はアルファベット順先頭の `System/Moshir (OWM Base)/`（`'M' < 'O'`）をデフォルトとして選択する。
+  - `cp40` では `isBootCritical()` が `Moshir (OWM Base)` の `SkinConfig.ini` と `overlay-manifest.json` しか Tier 1 プリロードしておらず、`Sounds/` や `Graphics/` の差し替えファイルが不足していた。
+  - さらに `setupSkinOverlays()` が未ロードの Tier 2 ファイルに対しても壊れた（dangling）`FS.symlink()` を作成し、`.ini`/`.lua` もシンボリックリンク経由で扱っていたため、起動時の `new CSkin(...)` が `DirectoryNotFoundException` 以外の例外で失敗し、`Error Code 0002 (ENO_SKINNOTFOUND)`（`Additional message:` なし）が発生した。
+- **修正 (`OpenTaiko.Wasm/wwwroot/main.js` → `render-dist/wwwroot/main.js`)**:
+  - `isBootCritical()` で `System/Moshir (OWM Base)/` の起動必須ファイル（ルート直下、`Sounds/`、`Graphics/0_Startup/`、`1_Title/`、`2_Config/`、`3_DaniSelect/`、`6_Result/`、`8_TowerResult/`、`Graphics/` 直下ファイル）を Tier 1 プリロード対象に追加。
+  - `setupSkinOverlays()` をトップレベルへ移動し、`FS.stat(src)` でロード済みを確認してから処理することで dangling symlink を完全に防止。
+  - `.ini` / `.lua` / `.json` / `.txt` / `.def` / `.xml` は `FS.symlink()` ではなく実ファイルコピー（`FS.writeFile(dst, FS.readFile(src))`）で配置。バイナリアセットのみロード済みのものを `FS.symlink()` で共有。
+- **検証**:
+  - `node --check OpenTaiko.Wasm/wwwroot/main.js`: OK
+  - `setupSkinOverlays()` 単体テスト: `OVERLAY_V2_UNIT_TEST_OK`（`copiedCount: 730, symlinkCount: 2492, hasRealBoot: true, hasRealTitle: true, hasRealOtherIni: true, hasDangling: false`）
+  - C# 側変更なしのため `.wasm` 再ビルド不要。
+  - サンドボックスのセキュリティポリシーによりローカル CDP (`/json/version`) への直接アクセスが禁止されているため、デプロイ後の実ブラウザでの再読み込み確認が必要。
+
