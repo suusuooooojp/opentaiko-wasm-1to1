@@ -659,6 +659,11 @@ function update(ts)
     if G.previewLoaded then
         local psnd = SHARED:GetSharedSound("presound")
         if psnd.Loaded then
+            -- Refresh duration once async decode (e.g. Web Audio decodeAudioData) finishes
+            if (G.previewDurationMs or 0) <= 0 then
+                local dur = psnd:GetDurationMs()
+                if dur ~= nil and dur > 0 then G.previewDurationMs = dur end
+            end
             if psnd.IsPlaying then
                 G.previewWasPlaying = true
             elseif G.previewWasPlaying then

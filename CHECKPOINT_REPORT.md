@@ -318,3 +318,30 @@
   - 単体テスト: `WEB_AUDIO_CP33_UNIT_TEST_OK { startedAtOffset: 2, lastRate: 2, lastPan: -0.5 }`
   - **注記（正直な記載）**: 本コンテナに `.NET 10 SDK` が未導入のため、`CSound.cs` / `CSoundDeviceWebAudio.cs` の変更はソース反映済み（`render-dist/wwwroot/_framework/*.wasm` への反映には次回 `.NET 10 browser-wasm` 再ビルドが必要）。`web-audio.js`・`cutscene/Script.lua`・`fs-manifest.json` は即座に `render-dist/wwwroot/` へ反映済み。
 
+
+## Checkpoint 35 — 全モード実画面監査（cp34 ビルド検証）& 選曲 `Length - ?:??` 修正
+- **実機ヘッドレス Chrome 検証（`render-dist/wwwroot` / `460d6ae` / `SwiftShader WebGL2` / Node 22 標準 WebSocket CDP）**:
+  - **言語選択 (`43_cp35_lang_select.png`)**: `Deutsch`, `English`, `日本語`, `한국어`, `Русский`, `中文` すべて文字化けなし。
+  - **タイトルメニュー (`44_cp35_title_menu.png`)**: `Performance Mode` / `The Fox Dojo` / `Survival Mode` / `AI Battle Mode` 表示・カーソル移動正常。
+  - **段位道場 / The Fox Dojo (`45_cp35_dan_dojo.png`)**: `Standard Dan Challenge` / `Pagoda of the Unknown` 選択画面が正常描画。
+  - **Survival Mode / Taiko Towers (`46_cp35_taiko_towers.png`)**: `Standard Tower` / `Coming Soon...` 選択画面が正常描画。
+  - **設定画面 / Config (`47_cp35_config_ui.png`)**: `System` / `Gameplay` / `Theme` / `Input` / `Exit` タブ、`Theme: Open-World Memories`、`Graphics API: WebGL2 (Browser)`、`System language: English` 等が正常描画。
+  - **人数選択 (`50_cp35_player_count.png`)**: `1 Player`〜`5 Players` カルーセル正常。
+  - **選曲画面 (`48_cp35_song_select_katharsis.png`)**: `OpenTaiko Chapter V` / `Katharsis (9C + Makotora Remix)` のジャケット・難易度バッジ・BPM (`111.111 (100-115.115)`)・プレビュー音声 (`Katharsis.ogg@70.0s -> 84.7s`) の連続再生を確認。
+  - **難易度選択 (`49_cp35_difficulty_select.png`)**: `Return` / `Options` / `Customize!` / `Easy (4)` / `Normal (5)` / `Hard (7)` / `Extreme (9)` 正常描画。
+  - **エラー・音声・アセット統計（全モード通し）**:
+    - `consoleErrorCount=0`, `pageExceptionCount=0`, `http404Count=0`, `failedReqCount=0`, `seriousWarns=[]`
+    - Web Audio: `state=running`, `sampleRate=44100`, `decoded=97..100`, `played=28..51`, **`failed=0`**
+    - Assets: `4,374 / 4,388` (`556.24 MB`), **`failedCount=0`**
+    - メモリ: `wasmHeapBytes=458.9 MB` / `jsHeapUsedMB=577.81 MB`
+- **発見・修正した実バグ (`OpenTaiko-src/OpenTaiko/System/Open-World Memories/Modules/Activities/song_select_core/Script.lua`)**:
+  - **選曲情報パネルで `Length - ?:??` と表示される問題**:
+    - `navigation.lua` は `SetSharedPreviewUsingAbsolutePath` のコールバック時点で `snd:GetDurationMs()` を 1 回だけ読んでいたが、ブラウザ Web Audio の `decodeAudioData` は非同期のためその時点では `0` を返し、以後更新されていなかった。
+    - **修正**: `Script.lua` の `if G.previewLoaded then` ループ内で、`G.previewDurationMs <= 0` の間に `psnd:GetDurationMs()` が `> 0` になった時点で `G.previewDurationMs` を更新するよう修正（`draw_songselect.lua` 側が自動的に `Length - M:SS` を再構築）。
+    - `scripts/generate-fs-manifest.py` を再実行し、`OpenTaiko.Wasm/wwwroot/fs-manifest.json` と `render-dist/wwwroot/fs-manifest.json` を同期（`884 dirs, 4,388 files, 605.5 MB`）。
+    - C# 側変更なしのため `.wasm` 再ビルドは不要。
+- **未完了・制約事項（正直な記載）**:
+  - `cp35` での **演奏中（打鍵・判定・コンボ・ゲージ）・ポーズ・リザルト画面** は、難易度選択画面での自動キー送信タイミングの都合で本ターン内では未完走（`cp30` 時点のスクリーンショット `39_cp30_gameplay_audio.png`〜`41_cp30_pause.png` が最新）。次工程で `diffselect.lua` の `diffIndex = 3` (`Easy`) 確定 → 演奏中・ポーズ・リザルトを単体スクリプトで再撮影する。
+  - `cp35` の `Length - ?:??` 修正後の実画面再確認も、選曲画面で `Katharsis` のプレビュー再生・デコード完了後に行う必要がある。
+  - **2P 選曲画面の `No portrait` 表示**: 上流 `Global/Characters/00 - None/` に `Portrait.png` が同梱されていない（`Metadata.json` のみ）ことによる既知表示。
+  - 本コンテナにはシステム `libEGL`/`libGLESv2` が無いため、デスクトップ版 OpenTaiko (`linux-x64`) とのピクセル並列比較は不可。
