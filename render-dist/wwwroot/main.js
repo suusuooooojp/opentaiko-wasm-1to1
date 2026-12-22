@@ -181,6 +181,9 @@ function isBootCritical(relPath) {
     if (sub.startsWith('Graphics/') && !sub.slice('Graphics/'.length).includes('/')) return true;
     if (sub.startsWith('Sounds/')) return true;
     if (sub.startsWith('Modules/')) {
+      // Scripts & configs are tiny (~1.9 MB across all deferred modules) and must exist
+      // on MEMFS during StartUp so every stage & ROActivity registers properly.
+      if (/\.(lua|json|ini|txt)$/i.test(sub)) return true;
       for (const deferred of [
         'Modules/Stages/pagoda/',
         'Modules/Stages/secret_vault_rw/',

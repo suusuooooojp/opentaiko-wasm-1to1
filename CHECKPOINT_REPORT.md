@@ -345,3 +345,29 @@
   - `cp35` の `Length - ?:??` 修正後の実画面再確認も、選曲画面で `Katharsis` のプレビュー再生・デコード完了後に行う必要がある。
   - **2P 選曲画面の `No portrait` 表示**: 上流 `Global/Characters/00 - None/` に `Portrait.png` が同梱されていない（`Metadata.json` のみ）ことによる既知表示。
   - 本コンテナにはシステム `libEGL`/`libGLESv2` が無いため、デスクトップ版 OpenTaiko (`linux-x64`) とのピクセル並列比較は不可。
+
+## Checkpoint 36 — 全ゲーム画面ヘッドレス Chrome 監査（演奏・ポーズ復帰・`Standard Dan Challenge` 含む）& `pagoda`（等 5 遅延モジュール）黒画面バグ修正
+- **発見・修正した実バグ (`OpenTaiko.Wasm/wwwroot/main.js` → `render-dist/wwwroot/main.js`)**:
+  - **現象**: 段位道場（`The Fox Dojo`）内の `Pagoda of the Unknown` を選択すると、遷移後に **完全な黒画面**（`dt=0.4–0.5ms`、エラー出力なし）で停止していた。
+  - **原因**: `main.js` の `isBootCritical()` で `Modules/Stages/pagoda/`, `secret_vault_rw/`, `coin_shop/`, `ROActivities/results_regular/`, `results_dan/` を丸ごと Tier 2（`p4Rest` の最後尾）に遅延させていたため、`StartUp` のモジュールスキャン時点で `Script.lua` が MEMFS 上に存在せず、ステージ／ROActivity が未登録のままになっていた。
+  - **修正**: `Modules/` 配下の `.lua` / `.json` / `.ini` / `.txt`（5 モジュール合計わずか **1.91 MB**）を Tier 1 に先行ロードするよう変更。重い画像・音声は引き続き Tier 2 ストリーミングのまま維持。
+  - **修正後確認**: `pagoda` が正常に起動・検証処理を実行し、本家 OpenTaiko（サウンドトラック未導入環境）と同一の画面（`Some songs are missing to play this game mode / (Missing song count: 497) / Press any button to go back`）を描画することを確認（`cp35_pagoda_opened.png`）。
+- **全ゲーム画面のヘッドレス Chrome (`SwiftShader WebGL2`, Node 22 CDP 直接操作) 実機検証結果**:
+  - **初回言語選択 / 音量セットアップ**: 日本語・韓国語・ロシア語・中国語フォント含め正常描画（`cp35_01_lang_select.png`, `cp35_02_lang_english_picked.png`）。
+  - **タイトルメニュー**: `Performance Mode` / `The Fox Dojo` / `Survival Mode` / `AI Battle Mode` / `Training Mode` / `Custom Stages` / `Settings` / `Exit` / `Online Lobby` 正常描画（`cp35_03_title.png`, `cp35_dan_01_menu_cursor.png`, `cp35_tower_01_menu_cursor.png`, `cp35_cfg_01_menu_cursor.png`）。
+  - **設定画面（Config）**: `System` / `Gameplay` / `Theme` / `Input` / `Exit` タブ、`Graphics API: WebGL2 (Browser)`、`Theme: Open-World Memories`、`Reload Songs` フォーカス説明パネル正常描画（`cp35_cfg_02_settings.png`, `cp35_cfg_03_settings_down.png`）。
+  - **段位道場（The Fox Dojo）**: カード選択（`Standard Dan Challenge` / `Pagoda of the Unknown`）正常。`Standard Dan Challenge` で `例段` / `例2` の漢字・課題条件（`Bad count` / `Accuracy` / `Rolls count`）正常描画（`cp35_dan_02_select.png`, `cp35_dan_03_select_moved.png`, `cp35_sdan_01_cards.png`, `cp35_sdan_02_select.png`, `cp35_sdan_03_moved.png`）。`Pagoda of the Unknown` は上記修正後に正常表示（`cp35_pagoda_opened.png`）。
+  - **Survival Mode（Taiko Towers）**: 石門トランジション（`tower_gate`）および `Standard Tower` / `Coming Soon...` 画面正常描画（`cp35_tower_02_select.png`, `cp35_tower_03_select_moved.png`）。
+  - **演奏モード（Performance Mode）**:
+    - 人数選択（`1 Player`〜）→ 選曲（`OpenTaiko Chapter V` → `ArrowRight` で `Katharsis (9C + Makotora Remix)`）→ 難易度選択（`Easy`〜`Extreme`、`P1` バッジ・`Best Plays`）正常描画。
+    - 演奏開始〜演奏中（`stage=Game`, `dt=8.3ms`）: `f`/`j`/`d`/`k` 打鍵でスコア増加確認（**`400` → `12410`**）、踊り子アニメーション、ポーズ（`Escape`）→ 復帰（`Enter`）まで正常動作。
+    - Web Audio 統計: **`decoded=112, played=84, failed=0`**（エラー 0 / HTTP 404 0）。
+  - **エラー総計**: 全検証ランで **`ERRORS=0` / `HTTP404=0` / `NET_ERRORS=0`**。
+- **目視で見つけた軽微な上流スキン由来の表示点（WASM バグではない／未修正）**:
+  - 人数選択画面左上 `OpenTaiko 0.7.0.28` が赤い `1 PLAYER` スクロールリボンに一部隠れる。
+  - 演奏画面レーン下の音符ラベルで `Fuserol` と `Don` が重なる瞬間がある（英語音符ラベル＋譜面配置由来）。
+  - ポーズ画面の `Resume` 選択ハイライト矩形が白いボタンピル幅より狭い（`popup_menu` 上流定義）。
+- **未完了・正直な注記**:
+  - 楽曲完走後のリザルト画面（`results_regular`）は今回の自動打鍵長では到達未検証（次回完走または短尺譜面で確認予定）。
+  - `Standard Dan Challenge` の段位演奏本編および `Standard Tower` 演奏本編は、同梱 `Songs/` にサウンドトラック音声が一部未同梱（`CITYSCAPE.ogg` 等）のため未完走。
+  - `cp36` は JS/検証のみのため C# 再ビルド不要（`cp34` の `*.wasm` をそのまま使用）。
