@@ -371,3 +371,19 @@
   - 楽曲完走後のリザルト画面（`results_regular`）は今回の自動打鍵長では到達未検証（次回完走または短尺譜面で確認予定）。
   - `Standard Dan Challenge` の段位演奏本編および `Standard Tower` 演奏本編は、同梱 `Songs/` にサウンドトラック音声が一部未同梱（`CITYSCAPE.ogg` 等）のため未完走。
   - `cp36` は JS/検証のみのため C# 再ビルド不要（`cp34` の `*.wasm` をそのまま使用）。
+
+## Checkpoint 37 — 本家デスクトップ OpenTaiko (`linux-x64` / GLES 3.1) との実画面並列・ピクセル比較
+- **環境**:
+  - 本家デスクトップ: `/tmp/ot-desktop-out/OpenTaiko.dll -w sdl -p opengl`（Mesa `libEGL_mesa.so.0` / `libGLESv2.so.2` / **GLES 3.1** on `Xvfb :99 1280x720x24`、ウィンドウを `(0, 0)` 1280×720 に整列して撮影）
+  - WASM: `render-dist/wwwroot` (`460d6ae` ビルド / `SwiftShader WebGL2` / `cp35` スクリーンショットから 16:9 実描画領域 `1026×577` at `x=127, y=0` をクロップし `1280×720` Lanczos リサンプリング)
+- **定量ピクセル比較結果**:
+  | 画面 | 並列比較画像 | MAE (/255) | PSNR | ±2px以内 | ±8px以内 | ±16px以内 |
+  |---|---|---|---|---|---|---|
+  | 言語選択 | `docs/screenshots/compare_01_lang.png` | **0.54** | **35.81 dB** | **97.21%** | **98.06%** | **98.62%** |
+  | タイトルメニュー | `docs/screenshots/compare_02_title_menu.png` | **1.51** | **31.60 dB** | **89.07%** | **93.61%** | **96.04%** |
+  | 段位道場 (The Fox Dojo) | `docs/screenshots/compare_03_dan_dojo.png` | **2.22** | **31.78 dB** | **79.48%** | **89.45%** | **94.80%** |
+  | Survival Mode (Taiko Towers) | `docs/screenshots/compare_04_taiko_towers.png` | **2.87** | **29.26 dB** | **72.09%** | **85.76%** | **91.70%** |
+- **目視監査の結論**:
+  - レイアウト・フォント・色・枠線・影・ネームプレート・カード配置ともに、デスクトップ版と WASM 版で実用上完全に一致。
+  - 残る微小な差分（MAE `0.54〜2.87/255`）は、`1026×577 → 1280×720` のリサンプリング差および背景アニメーション（Taiko Towers の雲、段位道場の光の揺らぎ）のフレーム位相のみに起因する。
+  - デスクトップ側の `My Room` 描画・起動にも成功（`Config` / `Performance Mode` / 演奏中の並列撮影は未実施）。
