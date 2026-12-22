@@ -140,6 +140,12 @@ function isBootCritical(relPath) {
     const low = relPath.toLowerCase();
     return CHART_META_EXTS.some((ext) => low.endsWith(ext));
   }
+  if (
+    relPath === 'System/Moshir (OWM Base)/SkinConfig.ini' ||
+    relPath === 'System/Moshir (OWM Base)/overlay-manifest.json'
+  ) {
+    return true;
+  }
   const skin = 'System/Open-World Memories/';
   if (relPath.startsWith(skin)) {
     const sub = relPath.slice(skin.length);
@@ -305,7 +311,8 @@ function createAssetStreamer(FS, dataRoot, manifest) {
           p.startsWith('System/Open-World Memories/Fonts/ResourceHanRoundedCN-') ||
           p.startsWith('System/Open-World Memories/Modules/Stages/pagoda/') ||
           p.startsWith('System/Open-World Memories/Modules/Stages/secret_vault_rw/') ||
-          p.startsWith('System/Open-World Memories/Modules/Stages/coin_shop/')
+          p.startsWith('System/Open-World Memories/Modules/Stages/coin_shop/') ||
+          p.startsWith('System/Moshir (OWM Base)/')
         ) {
           p4Rest.push(entry);
         }
@@ -354,7 +361,55 @@ async function mountGameData(FS, dataRoot) {
       appendBootLog(`[fs] OK   ${String(done).padStart(4, ' ')}/${total} (${mb.padStart(5, ' ')} MB)  ${relPath}`, 'log-dim');
     }
   });
+function setupSkinOverlays(FS, dataRoot, manifest) {
+  const allFiles = manifest.files || [];
+  const overlayManifests = allFiles
+    .map((e) => e[0])
+    .filter((p) => p.startsWith('System/') && p.endsWith('/overlay-manifest.json'));
+
+  for (const manifestRel of overlayManifests) {
+    const fullManifestPath = `${dataRoot}/${manifestRel}`;
+    let meta;
+    try {
+      const raw = FS.readFile(fullManifestPath, { encoding: 'utf8' });
+      meta = JSON.parse(raw);
+    } catch (e) {
+      console.warn('[skin-overlay] failed to read', manifestRel, e?.message || e);
+      continue;
+    }
+    const baseName = meta.base || 'Open-World Memories';
+    const skinDirRel = manifestRel.slice(0, -'/overlay-manifest.json'.length);
+    const basePrefix = `System/${baseName}/`;
+    const overrideSet = new Set((meta.files || []).map((f) => f.replace(/\\/g, '/')));
+    overrideSet.add('overlay-manifest.json');
+
+    let linked = 0;
+    for (const [relPath] of allFiles) {
+      if (!relPath.startsWith(basePrefix)) continue;
+      const sub = relPath.slice(basePrefix.length);
+      if (overrideSet.has(sub)) continue;
+      const src = `${dataRoot}/${relPath}`;
+      const dst = `${dataRoot}/${skinDirRel}/${sub}`;
+      const dir = dst.slice(0, dst.lastIndexOf('/'));
+      try { FS.mkdirTree(dir); } catch {}
+      try {
+        FS.lstat(dst);
+        continue; // already exists (e.g. real file)
+      } catch {}
+      try {
+        FS.symlink(src, dst);
+        linked++;
+      } catch (e) {
+        console.warn('[skin-overlay] symlink failed:', dst, e?.message || e);
+      }
+    }
+    appendBootLog(`[skin] Overlay "${meta.skinName || skinDirRel}" ready (${overrideSet.size - 1} replaced, ${linked} linked from ${baseName})`, 'log-ok');
+    console.log(`[skin-overlay] "${skinDirRel}" ready: ${overrideSet.size - 1} overrides, ${linked} symlinks -> ${basePrefix}`);
+  }
+}
+
   const s = streamer.getStats();
+  setupSkinOverlays(FS, dataRoot, manifest);
   appendBootLog(`[fs] Tier 1 ready: ${s.loadedFiles}/${s.totalFiles} files (${s.loadedMB.toFixed(1)} MB)`, 'log-ok');
   console.log(`[boot] Preloaded ${s.loadedFiles}/${s.totalFiles} tier1 assets (${s.loadedMB.toFixed(1)} MB) into ${dataRoot}`);
   return streamer;

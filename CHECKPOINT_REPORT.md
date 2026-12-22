@@ -457,3 +457,22 @@
   - `sbs_10_gameplay_playing.png` (80.74% ±2px)
   - `sbs_11_gameplay_mid.png` (79.56% ±2px)
   - `sbs_12_pause_menu.png` (7.91 MAE / 18.80 dB / 85.24% ±2px)
+
+## Checkpoint 40 — `Moshir's OpenTaiko Skin` (OWM 0.7 ベース・オーバーレイ方式) をデフォルト選択可能に追加
+- **背景**:
+  - `Moshir's OpenTaiko Skin` (`v0.0.2-alpha`) は `Version=0.6.0 pre2` の旧世代スキンのため、OpenTaiko `0.7.0.28` では `CSkin.bIsValid()` で除外される。
+  - `Open-World Memories` (`Version=0.7.0.9`) をベースに、安全に一致する画像・音声 **463 ファイル（35.2 MB）** のみを差し替えたオーバーレイスキン `System/Moshir (OWM Base)/` を追加。
+- **差し替え内容（ないファイル・互換リスクの高いビットマップフォントは無理に置き換えず OWM を維持）**:
+  - 画像 **416 枚 → 409 枚**（`Console_Font*.png`, `2_Config/Font*.png`, `Readme.png`, `Menu_Title.png`, `Tile_Black.png` の 7 枚は安全のため OWM を維持）:
+    - `5_Game/5_Background` (99), `7_Gauge` (75), `6_Taiko` (43), `21_ModIcons` (34), `1_Title` (31), `17_DanC` (18), `2_Dancer` (18), `12_Lane` (16), `19_Training` (10), `22_AIBattle` (9), `10_Effects` (7), `4_CourseSymbol` (7), `11_Balloon` (5), `Bar*.png`, `Judge_Meter.png`, `Mine.png`, `Notes_Arm.png`, `ScoreRank.png`, `SENotes*.png`, `2_Config` (6), `3_DaniSelect` (4), `12_OnlineLounge` (6), `0_Startup` (1), `6_Result` (1), `8_TowerResult` (1) 等
+    - サイズ不一致の PNG **189 枚**は `ffmpeg` Lanczos で OWM の解像度（`1280×720` 基準 RGBA）に正確にリサイズ（`resize_failed=0`, `invalid PNG=0`）。
+  - 音声 **54 ファイル**（`Sounds/HitSounds` 8, `BGM` 6, `Dan` 12, `Modals` 6, `Taiko` 4, `AllPerfect.ogg`, `FullCombo.ogg`, `Clear.ogg`, `Failed.ogg`, `balloon.ogg`, `Move.ogg`, `Decide.ogg`, `Cancel.ogg`, `SongDecide.ogg` 等）。
+  - `SkinConfig.ini`: `Version=0.7.0.9` を維持し `Name=Moshir's OpenTaiko Skin (OWM Base)` に設定。
+- **軽量オーバーレイ実装 (`OpenTaiko.Wasm/wwwroot/main.js` → `render-dist/wwwroot/main.js`)**:
+  - `465 MB` の二重コピーを避けるため、非差し替えの **3,222 ファイル**（`Modules/Stages/_boot`, `_title` 含む）は起動時に MEMFS の `FS.symlink()` で `Open-World Memories` を共有（追加容量は **+35.2 MB** のみ、追加 RAM ほぼゼロ）。
+  - `fs-manifest.json` を再生成して両方へ同期（`946 dirs, 4,853 files, 640.7 MB`）。
+  - `Settings → Theme` から `Open-World Memories` と `Moshir's OpenTaiko Skin (OWM Base)` を切り替え可能（C# 再ビルド不要）。
+- **検証**:
+  - `node --check OpenTaiko.Wasm/wwwroot/main.js`: OK
+  - `setupSkinOverlays()` 単体テスト: `MOSHIR_OVERLAY_UNIT_TEST_OK`（`464 replaced, 3222 linked`、`_boot`/`_title` シンボリックリンク確認、`Judge_Meter.png` オーバーライド確認）
+  - 不正 PNG チェック: `Total invalid PNGs: 0`
