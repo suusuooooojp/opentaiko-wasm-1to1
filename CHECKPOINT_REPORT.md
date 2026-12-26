@@ -457,3 +457,20 @@
   - `sbs_10_gameplay_playing.png` (80.74% ±2px)
   - `sbs_11_gameplay_mid.png` (79.56% ±2px)
   - `sbs_12_pause_menu.png` (7.91 MAE / 18.80 dB / 85.24% ±2px)
+
+## Checkpoint 44 — デフォルトスキンを `OpenTaiko-Skin_TatsujinMod` に変更 & 元スキン (`Open-World Memories`) オンデマンド切替
+- **追加データ (`https://github.com/hieutm-software/opentaiko-skin-tatsujin`)**:
+  - `OpenTaiko-src/OpenTaiko/System/OpenTaiko-Skin_TatsujinMod/`（492 MB, `Version=0.7.0.5`, `Resolution=1920,1080`, `AIBattleCharacter=03 - AI-san`）
+  - `OpenTaiko-src/OpenTaiko/Global/Characters/03 - AI-san/`（22 MB）
+  - `OpenTaiko-src/OpenTaiko/Global/HitSounds/Nijiiro (Akira)/`, `Taiko no Tatsujin/`
+  - 元の `OpenTaiko-src/OpenTaiko/System/Open-World Memories/`（465 MB）はそのまま保持。
+- **マニフェスト & ローダー改修 (`scripts/generate-fs-manifest.py`, `OpenTaiko.Wasm/wwwroot/main.js` → `render-dist/wwwroot/` 同期)**:
+  - `fs-manifest.json` 再生成: `1440 dirs, 8224 files (1118.1 MB)`。
+  - `DEFAULT_SKIN_NAME = 'OpenTaiko-Skin_TatsujinMod'` を新デフォルトに設定（初回アクセス時および旧デフォルトからの 1 回限りの移行 `opentaiko.defaultSkinMigrated.tatsujin_v1`）。
+  - 非アクティブスキン（例: `Open-World Memories`）は `SkinConfig.ini` / `Modules/Stages/_boot/Script.lua` / `Modules/Stages/_title/Script.lua` / `Graphics/1_Title/Background.png` の軽量スタブのみ先読みし、**Settings -> Appearance -> Theme に常に表示・選択可能**なまま初期ダウンロード容量を削減。
+  - `Config.ini` の `SkinPath` 変更検知 (`checkConfigSkinSwitch()`) および `window.__opentaiko.switchSkin(name)` により、別スキンを選択すると `localStorage` に保存してクリーンリロードし、選択されたスキンをダウンロードしてアクティブスキンを完全に置き換え。
+  - `OpenTaiko-Skin_TatsujinMod` の日本語フォント `Fonts/Modified-DFPKanteiryu-XB.ttf` を Tier 1 プリロード対象に追加。
+  - C# 側変更なしのため `.wasm` 再ビルド不要。
+- **ヘッドレス Chrome 起動・切替確認結果**:
+  - 初回起動: `activeSkin=OpenTaiko-Skin_TatsujinMod`, `availableSkins=[Open-World Memories, OpenTaiko-Skin_TatsujinMod]`, `2924/8224 tier1 assets (273.8 MB)`, `failedCount=0`, `InitEngine=OK`, `Now Loading...`（達人 Mod 版）描画確認。
+  - 切替後 (`switchSkin('Open-World Memories')`): `activeSkin=Open-World Memories`, `3171/8224 tier1 assets (260.2 MB)`, `failedCount=0`, `InitEngine=OK`, `Now Loading....`（元 OWM 版）描画確認。

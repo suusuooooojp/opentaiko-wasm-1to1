@@ -1,0 +1,134 @@
+{
+    "Regular": {
+        "": {
+            "UP": [ "Paired" ],
+            "DOWN": [ "Paired" ],
+            "DANCER": [ "TaikoClassic", "Miku" ],
+            "FOOTER": [ "0", "1", "2", "3" ],
+            "MOB": [ "0", "1", "2", "3", "4", "5", "6", "7", "Miku" ]
+        },
+        "Dango": {
+            "UP": [ "Paired" ],
+            "DOWN": [ "Paired" ],
+            "DANCER": [ "TaikoClassic", "Miku" ],
+            "FOOTER": [ "0", "1", "2", "3" ],
+            "MOB": [ "0", "1", "2", "3", "4", "5", "6", "7", "Miku" ]
+        },
+        "Clouds": {
+            "UP": [ "Paired" ],
+            "DOWN": [ "Paired" ],
+            "DANCER": [ "TaikoClassic", "Miku" ],
+            "FOOTER": [ "0", "1", "2", "3" ],
+            "MOB": [ "0", "1", "2", "3", "4", "5", "6", "7", "Miku" ]
+        },
+        "Field": {
+            "UP": [ "Paired" ],
+            "DOWN": [ "Paired" ],
+            "DANCER": [ "TaikoClassic", "Miku" ],
+            "FOOTER": [ "0", "1", "2", "3" ],
+            "MOB": [ "0", "1", "2", "3", "4", "5", "6", "7", "Miku" ]
+        },
+        "Forest": {
+            "UP": [ "Paired" ],
+            "DOWN": [ "Paired" ],
+            "DANCER": [ "TaikoClassic", "Miku" ],
+            "FOOTER": [ "0", "1", "2", "3" ],
+            "MOB": [ "0", "1", "2", "3", "4", "5", "6", "7", "Miku" ]
+        },
+        "Space": {
+            "UP": [ "Paired" ],
+            "DOWN": [ "Paired" ],
+            "DANCER": [ "TaikoClassic", "Miku" ],
+            "FOOTER": [ "0", "1", "2", "3" ],
+            "MOB": [ "0", "1", "2", "3", "4", "5", "6", "7", "Miku" ]
+        },
+        "Spooky": {
+            "UP": [ "Paired" ],
+            "DOWN": [ "Paired" ],
+            "DANCER": [ "TaikoClassic", "Miku" ],
+            "FOOTER": [ "0", "1", "2", "3" ],
+            "MOB": [ "0", "1", "2", "3", "4", "5", "6", "7", "Miku" ]
+        },
+        "WorldBarrier": {
+            "UP": [ "Paired" ],
+            "DOWN": [ "Paired" ],
+            "DANCER": [ "TaikoClassic", "Miku" ],
+            "FOOTER": [ "0", "1", "2", "3" ],
+            "MOB": [ "0", "1", "2", "3", "4", "5", "6", "7", "Miku" ]
+        },
+        "Dashy": {
+            "UP": [ "Paired" ],
+            "DOWN": [ "Paired" ],
+            "DANCER": [ "TaikoClassic", "Miku" ],
+            "FOOTER": [ "0", "1", "2", "3" ],
+            "MOB": [ "0", "1", "2", "3", "4", "5", "6", "7", "Miku" ]
+        },
+        "Touhou": {
+            "UP": [ "Paired" ],
+            "DOWN": [ "Paired" ],
+            "DANCER": [ "TaikoClassic", "Miku" ],
+            "FOOTER": [ "0", "1", "2", "3" ],
+            "MOB": [ "0", "1", "2", "3", "4", "5", "6", "7", "Miku" ]
+        },
+        "Nijiro": {
+            "UP": [ "Paired" ],
+            "DOWN": [ "Paired" ],
+            "DANCER": [ "TaikoClassic", "Miku" ],
+            "FOOTER": [ "0", "1", "2", "3" ],
+            "MOB": [ "0", "1", "2", "3", "4", "5", "6", "7", "Miku" ]
+        },
+        "Outfox": {
+            "UP": [ "Paired" ],
+            "DOWN": [ "Paired" ],
+            "DANCER": [ "TaikoClassic", "Miku" ],
+            "FOOTER": [ "0", "1", "2", "3" ],
+            "MOB": [ "0", "1", "2", "3", "4", "5", "6", "7", "Miku" ]
+        },
+        "Headquarters": {
+            "UP": [ "Paired" ],
+            "DOWN": [ "Paired" ],
+            "DANCER": [ "TaikoClassic", "Miku" ],
+            "FOOTER": [ "0", "1", "2", "3" ],
+            "MOB": [ "0", "1", "2", "3", "4", "5", "6", "7", "Miku" ]
+        },
+        "Miku": {
+            "UP": [ "Paired" ],
+            "DOWN": [ "Paired" ],
+            "DANCER": [ "TaikoClassic", "Miku" ],
+            "FOOTER": [ "0", "1", "2", "3" ],
+            "MOB": [ "0", "1", "2", "3", "4", "5", "6", "7", "Miku" ]
+        },
+        "AF2026": {
+            "UP": [ "Paired" ],
+            "DOWN": [ "Paired" ],
+            "DANCER": [ "TaikoClassic", "Miku" ],
+            "FOOTER": [ "0", "1", "2", "3" ],
+            "MOB": [ "0", "1", "2", "3", "4", "5", "6", "7", "Miku" ]
+        },
+        "AF2026final": {
+            "UP": [ "Paired" ],
+            "DOWN": [ "Paired" ],
+            "DANCER": [ "TaikoClassic", "Miku" ],
+            "FOOTER": [ "0", "1", "2", "3" ],
+            "MOB": [ "0", "1", "2", "3", "4", "5", "6", "7", "Miku" ]
+        }
+    },
+    "Dan": {
+        "":       { "UP": [ "0", "Fall", "Spring", "Summer", "Winter" ], "FOOTER": [ "0", "1", "2", "3" ] },
+        "Summer": { "UP": [ "0", "Fall", "Spring", "Summer", "Winter" ], "FOOTER": [ "0", "1", "2", "3" ] },
+        "Fall":   { "UP": [ "0", "Fall", "Spring", "Summer", "Winter" ], "FOOTER": [ "0", "1", "2", "3" ] },
+        "Winter": { "UP": [ "0", "Fall", "Spring", "Summer", "Winter" ], "FOOTER": [ "0", "1", "2", "3" ] },
+        "Spring": { "UP": [ "0", "Fall", "Spring", "Summer", "Winter" ], "FOOTER": [ "0", "1", "2", "3" ] }
+    },
+    "Tower": {
+        "":         { "UP": [ "0", "Nijiro" ], "DOWN": [ "Day", "Event", "Mountain", "Sunset" ], "FOOTER": [ "0", "1", "2", "3" ] },
+        "Day":      { "UP": [ "0", "Nijiro" ], "DOWN": [ "Day", "Event", "Mountain", "Sunset" ], "FOOTER": [ "0", "1", "2", "3" ] },
+        "Sunset":   { "UP": [ "0", "Nijiro" ], "DOWN": [ "Day", "Event", "Mountain", "Sunset" ], "FOOTER": [ "0", "1", "2", "3" ] },
+        "Mountain": { "UP": [ "0", "Nijiro" ], "DOWN": [ "Day", "Event", "Mountain", "Sunset" ], "FOOTER": [ "0", "1", "2", "3" ] },
+        "Event":    { "UP": [ "0", "Nijiro" ], "DOWN": [ "Day", "Event", "Mountain", "Sunset" ], "FOOTER": [ "0", "1", "2", "3" ] },
+        "Nijiro":   { "UP": [ "0", "Nijiro" ], "DOWN": [ "Day", "Event", "Mountain", "Sunset" ], "FOOTER": [ "0", "1", "2", "3" ] }
+    },
+    "AI": {
+        "": { "UP": [ "0" ], "FOOTER": [ "0", "1", "2", "3" ] }
+    }
+}

@@ -124,9 +124,129 @@ function getRenderedGameRect() {
   };
 }
 
+const DEFAULT_SKIN_NAME = 'OpenTaiko-Skin_TatsujinMod';
+const DEFAULT_SKIN_MIGRATION_KEY = 'opentaiko.defaultSkinMigrated.tatsujin_v1';
+const CONFIG_STORAGE_KEY = 'opentaiko.fs.Config.ini';
 const CHART_META_EXTS = ['.tja', '.def', '.osu', '.bms', '.dtx', '.ini', '.json', '.png', '.jpg', '.jpeg', '.txt'];
 
-function isBootCritical(relPath) {
+function parseSkinNameFromConfig(configText) {
+  if (!configText) return null;
+  const m = /^\s*SkinPath\s*=\s*(.+?)\s*$/mi.exec(configText);
+  if (!m) return null;
+  let raw = m[1].trim().replace(/\\/g, '/').replace(/\/+$/, '');
+  if (!raw) return null;
+  const parts = raw.split('/').filter((p) => p && p !== '.');
+  if (parts.length === 0) return null;
+  return parts[parts.length - 1];
+}
+
+function replaceSkinPathInConfig(configText, skinName) {
+  const line = `SkinPath=./${skinName}/`;
+  if (!configText || !configText.trim()) {
+    return `[System]\n${line}\n`;
+  }
+  if (/^\s*SkinPath\s*=/mi.test(configText)) {
+    return configText.replace(/^\s*SkinPath\s*=.*$/mi, line);
+  }
+  if (/^\s*\[System\]\s*$/mi.test(configText)) {
+    return configText.replace(/^\s*\[System\]\s*$/mi, `[System]\n${line}`);
+  }
+  return `[System]\n${line}\n\n${configText}`;
+}
+
+function getAvailableSkins(manifest) {
+  const set = new Set();
+  for (const [p] of manifest.files || []) {
+    if (!p.startsWith('System/')) continue;
+    const rest = p.slice('System/'.length);
+    const slash = rest.indexOf('/');
+    if (slash <= 0) continue;
+    const name = rest.slice(0, slash);
+    const inner = rest.slice(slash + 1);
+    if (inner === 'SkinConfig.ini') set.add(name);
+  }
+  return Array.from(set).sort();
+}
+
+function isSkinDescriptorFile(relPath) {
+  if (!relPath.startsWith('System/')) return false;
+  const rest = relPath.slice('System/'.length);
+  const slash = rest.indexOf('/');
+  if (slash <= 0) return false;
+  const inner = rest.slice(slash + 1);
+  return (
+    inner === 'SkinConfig.ini' ||
+    inner === 'Modules/Stages/_boot/Script.lua' ||
+    inner === 'Modules/Stages/_title/Script.lua' ||
+    inner === 'Graphics/1_Title/Background.png'
+  );
+}
+
+function isSkinBootCritical(relPath, activeSkinName) {
+  const skin = `System/${activeSkinName}/`;
+  if (!relPath.startsWith(skin)) return false;
+  const sub = relPath.slice(skin.length);
+  if (!sub.includes('/')) return true;
+  if (sub.startsWith('Locales/')) return true;
+  if (
+    sub.startsWith('Fonts/MPLUSRounded1c-') ||
+    sub.startsWith('Fonts/ResourceHanRoundedKR-') ||
+    sub === 'Fonts/Modified-DFPKanteiryu-XB.ttf'
+  ) return true;
+  if (sub.startsWith('Graphics/0_Startup/')) return true;
+  if (sub.startsWith('Graphics/1_Title/')) return true;
+  if (sub.startsWith('Graphics/2_Config/')) return true;
+  if (sub.startsWith('Graphics/3_DaniSelect/')) return true;
+  if (sub.startsWith('Graphics/8_TowerResult/')) return true;
+  if (sub.startsWith('Graphics/5_Game/')) {
+    const gsub = sub.slice('Graphics/5_Game/'.length);
+    if (!gsub.includes('/')) return true;
+    if (gsub === '5_Background/Presets.json') return true;
+    for (const d of [
+      '3_Mob/',
+      '4_CourseSymbol/',
+      '6_Taiko/',
+      '7_Gauge/',
+      '8_Footer/',
+      '10_Effects/',
+      '11_Balloon/',
+      '12_Lane/',
+      '13_GENRE/',
+      '14_GameMode/',
+      '17_DanC/',
+      '19_Training/',
+      '20_Tower/',
+      '21_ModIcons/',
+      '22_AIBattle/',
+      'Judges Skin/',
+      'Notes Skin (Taiko)/',
+      'Notes Skin (Bongo)/',
+    ]) {
+      if (gsub.startsWith(d)) return true;
+    }
+  }
+  if (sub.startsWith('Graphics/6_Result/') && !sub.slice('Graphics/6_Result/'.length).includes('/')) return true;
+  if (sub.startsWith('Graphics/') && !sub.slice('Graphics/'.length).includes('/')) return true;
+  if (sub.startsWith('Sounds/')) return true;
+  if (sub.startsWith('Modules/')) {
+    // Scripts & configs are tiny (~1.9 MB across all deferred modules) and must exist
+    // on MEMFS during StartUp so every stage & ROActivity registers properly.
+    if (/\.(lua|json|ini|txt)$/i.test(sub)) return true;
+    for (const deferred of [
+      'Modules/Stages/pagoda/',
+      'Modules/Stages/secret_vault_rw/',
+      'Modules/Stages/coin_shop/',
+      'Modules/ROActivities/results_regular/',
+      'Modules/ROActivities/results_dan/',
+    ]) {
+      if (sub.startsWith(deferred)) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+function isBootCritical(relPath, activeSkinName) {
   if (relPath === 'Saves.db3' || relPath === 'CharaScript.lua') return true;
   if (relPath.startsWith('Databases/')) return true;
   if (relPath.startsWith('Global/Modules/')) return true;
@@ -140,67 +260,12 @@ function isBootCritical(relPath) {
     const low = relPath.toLowerCase();
     return CHART_META_EXTS.some((ext) => low.endsWith(ext));
   }
-  const skin = 'System/Open-World Memories/';
-  if (relPath.startsWith(skin)) {
-    const sub = relPath.slice(skin.length);
-    if (!sub.includes('/')) return true;
-    if (sub.startsWith('Locales/')) return true;
-    if (sub.startsWith('Fonts/MPLUSRounded1c-') || sub.startsWith('Fonts/ResourceHanRoundedKR-')) return true;
-    if (sub.startsWith('Graphics/0_Startup/')) return true;
-    if (sub.startsWith('Graphics/1_Title/')) return true;
-    if (sub.startsWith('Graphics/2_Config/')) return true;
-    if (sub.startsWith('Graphics/3_DaniSelect/')) return true;
-    if (sub.startsWith('Graphics/8_TowerResult/')) return true;
-    if (sub.startsWith('Graphics/5_Game/')) {
-      const gsub = sub.slice('Graphics/5_Game/'.length);
-      if (!gsub.includes('/')) return true;
-      if (gsub === '5_Background/Presets.json') return true;
-      for (const d of [
-        '3_Mob/',
-        '4_CourseSymbol/',
-        '6_Taiko/',
-        '7_Gauge/',
-        '8_Footer/',
-        '10_Effects/',
-        '11_Balloon/',
-        '12_Lane/',
-        '13_GENRE/',
-        '14_GameMode/',
-        '17_DanC/',
-        '19_Training/',
-        '20_Tower/',
-        '21_ModIcons/',
-        '22_AIBattle/',
-        'Judges Skin/',
-        'Notes Skin (Taiko)/',
-        'Notes Skin (Bongo)/',
-      ]) {
-        if (gsub.startsWith(d)) return true;
-      }
-    }
-    if (sub.startsWith('Graphics/6_Result/') && !sub.slice('Graphics/6_Result/'.length).includes('/')) return true;
-    if (sub.startsWith('Graphics/') && !sub.slice('Graphics/'.length).includes('/')) return true;
-    if (sub.startsWith('Sounds/')) return true;
-    if (sub.startsWith('Modules/')) {
-      // Scripts & configs are tiny (~1.9 MB across all deferred modules) and must exist
-      // on MEMFS during StartUp so every stage & ROActivity registers properly.
-      if (/\.(lua|json|ini|txt)$/i.test(sub)) return true;
-      for (const deferred of [
-        'Modules/Stages/pagoda/',
-        'Modules/Stages/secret_vault_rw/',
-        'Modules/Stages/coin_shop/',
-        'Modules/ROActivities/results_regular/',
-        'Modules/ROActivities/results_dan/',
-      ]) {
-        if (sub.startsWith(deferred)) return false;
-      }
-      return true;
-    }
-  }
-  return false;
+  // Keep lightweight descriptor stubs for ALL skins so inactive skins stay selectable in Theme settings.
+  if (isSkinDescriptorFile(relPath)) return true;
+  return isSkinBootCritical(relPath, activeSkinName);
 }
 
-function createAssetStreamer(FS, dataRoot, manifest) {
+function createAssetStreamer(FS, dataRoot, manifest, activeSkinName) {
   const loadedSet = new Set();
   const inFlight = new Map();
   let totalBytes = 0;
@@ -275,7 +340,8 @@ function createAssetStreamer(FS, dataRoot, manifest) {
       return loadBatch(subset, concurrency, `prefix:${prefix}`);
     },
     startBackgroundStreaming: () => {
-      // Prioritize strictly by player journey so no screen/background/song is ever black or silent
+      // Prioritize strictly by player journey for the ACTIVE skin only (inactive skins stay as stubs until selected).
+      const skinPrefix = `System/${activeSkinName}/`;
       const p1GameCore = [];   // Normal bg + Dancers + AI/Dan bg
       const p2Songs = [];      // Remaining bundled song audio (Dan-i Dojo, Taiko Towers)
       const p3Results = [];    // Results screens + End animations
@@ -283,43 +349,98 @@ function createAssetStreamer(FS, dataRoot, manifest) {
       for (const entry of allFiles) {
         const p = entry[0];
         if (loadedSet.has(p)) continue;
+        if (p.startsWith('Songs/')) {
+          p2Songs.push(entry);
+          continue;
+        }
+        if (!p.startsWith(skinPrefix)) continue;
+        const sub = p.slice(skinPrefix.length);
         if (
-          p.startsWith('System/Open-World Memories/Graphics/5_Game/5_Background/Normal/') ||
-          p.startsWith('System/Open-World Memories/Graphics/5_Game/2_Dancer/') ||
-          p.startsWith('System/Open-World Memories/Graphics/5_Game/5_Background/AI/') ||
-          p.startsWith('System/Open-World Memories/Graphics/5_Game/5_Background/Dan/')
+          sub.startsWith('Graphics/5_Game/5_Background/Normal/') ||
+          sub.startsWith('Graphics/5_Game/2_Dancer/') ||
+          sub.startsWith('Graphics/5_Game/5_Background/AI/') ||
+          sub.startsWith('Graphics/5_Game/5_Background/Dan/')
         ) {
           p1GameCore.push(entry);
-        } else if (p.startsWith('Songs/')) {
-          p2Songs.push(entry);
         } else if (
-          p.startsWith('System/Open-World Memories/Modules/ROActivities/results_regular/') ||
-          p.startsWith('System/Open-World Memories/Modules/ROActivities/results_dan/') ||
-          p.startsWith('System/Open-World Memories/Graphics/5_Game/9_End/')
+          sub.startsWith('Modules/ROActivities/results_regular/') ||
+          sub.startsWith('Modules/ROActivities/results_dan/') ||
+          sub.startsWith('Graphics/5_Game/9_End/')
         ) {
           p3Results.push(entry);
         } else if (
-          p.startsWith('System/Open-World Memories/Graphics/5_Game/') ||
-          p.startsWith('System/Open-World Memories/Graphics/3_SongSelect/') ||
-          p.startsWith('System/Open-World Memories/Graphics/12_OnlineLounge/') ||
-          p.startsWith('System/Open-World Memories/Fonts/ResourceHanRoundedCN-') ||
-          p.startsWith('System/Open-World Memories/Modules/Stages/pagoda/') ||
-          p.startsWith('System/Open-World Memories/Modules/Stages/secret_vault_rw/') ||
-          p.startsWith('System/Open-World Memories/Modules/Stages/coin_shop/')
+          sub.startsWith('Graphics/5_Game/') ||
+          sub.startsWith('Graphics/3_SongSelect/') ||
+          sub.startsWith('Graphics/12_OnlineLounge/') ||
+          sub.startsWith('Fonts/ResourceHanRoundedCN-') ||
+          sub.startsWith('Modules/Stages/pagoda/') ||
+          sub.startsWith('Modules/Stages/secret_vault_rw/') ||
+          sub.startsWith('Modules/Stages/coin_shop/')
         ) {
           p4Rest.push(entry);
         }
       }
       const tier2 = [...p1GameCore, ...p2Songs, ...p3Results, ...p4Rest];
       if (tier2.length === 0) return;
-      console.log(`[assets] Background streaming queued: ${tier2.length} files (gameCore=${p1GameCore.length}, songs=${p2Songs.length}, results=${p3Results.length}, rest=${p4Rest.length})`);
+      console.log(`[assets] Background streaming queued (${activeSkinName}): ${tier2.length} files (gameCore=${p1GameCore.length}, songs=${p2Songs.length}, results=${p3Results.length}, rest=${p4Rest.length})`);
       loadBatch(tier2, 6, 'tier2-bg');
     },
     loadBootTier: (onProgress = null) => {
-      const critical = allFiles.filter(([p]) => isBootCritical(p));
-      return loadBatch(critical, 8, 'tier1-boot', onProgress);
+      const critical = allFiles.filter(([p]) => isBootCritical(p, activeSkinName));
+      return loadBatch(critical, 8, `tier1-boot:${activeSkinName}`, onProgress);
     },
   };
+}
+
+function resolveInitialSkinName(availableSkins) {
+  const pickIfValid = (name) => {
+    if (!name) return null;
+    const match = availableSkins.find((s) => s.toLowerCase() === name.toLowerCase());
+    return match || null;
+  };
+
+  // 1. Optional URL override (?skin=Open-World Memories)
+  try {
+    const q = new URLSearchParams(location.search).get('skin');
+    const qMatch = pickIfValid(q);
+    if (qMatch) {
+      let existingCfg = '';
+      try { existingCfg = localStorage.getItem(CONFIG_STORAGE_KEY) || ''; } catch {}
+      try { localStorage.setItem(CONFIG_STORAGE_KEY, replaceSkinPathInConfig(existingCfg, qMatch)); } catch {}
+      return qMatch;
+    }
+  } catch {}
+
+  // 2. Existing persisted Config.ini (with one-time migration to TatsujinMod default)
+  let savedCfg = '';
+  try { savedCfg = localStorage.getItem(CONFIG_STORAGE_KEY) || ''; } catch {}
+  const migrated = (() => {
+    try { return Boolean(localStorage.getItem(DEFAULT_SKIN_MIGRATION_KEY)); } catch { return true; }
+  })();
+
+  if (!savedCfg) {
+    const def = pickIfValid(DEFAULT_SKIN_NAME) || availableSkins[0] || DEFAULT_SKIN_NAME;
+    try {
+      localStorage.setItem(CONFIG_STORAGE_KEY, replaceSkinPathInConfig('', def));
+      localStorage.setItem(DEFAULT_SKIN_MIGRATION_KEY, '1');
+    } catch {}
+    return def;
+  }
+
+  const savedSkin = pickIfValid(parseSkinNameFromConfig(savedCfg));
+  if (!migrated) {
+    try { localStorage.setItem(DEFAULT_SKIN_MIGRATION_KEY, '1'); } catch {}
+    const def = pickIfValid(DEFAULT_SKIN_NAME);
+    if (def && (!savedSkin || savedSkin === 'Open-World Memories')) {
+      try { localStorage.setItem(CONFIG_STORAGE_KEY, replaceSkinPathInConfig(savedCfg, def)); } catch {}
+      return def;
+    }
+  }
+
+  if (savedSkin) return savedSkin;
+  const fallback = pickIfValid(DEFAULT_SKIN_NAME) || availableSkins[0] || DEFAULT_SKIN_NAME;
+  try { localStorage.setItem(CONFIG_STORAGE_KEY, replaceSkinPathInConfig(savedCfg, fallback)); } catch {}
+  return fallback;
 }
 
 async function mountGameData(FS, dataRoot) {
@@ -339,12 +460,18 @@ async function mountGameData(FS, dataRoot) {
     return null;
   }
   const manifest = await resp.json();
+  const availableSkins = getAvailableSkins(manifest);
+  const activeSkinName = resolveInitialSkinName(availableSkins);
+  appendBootLog(`[skin] Available: ${availableSkins.join(', ')}`, 'log-dim');
+  appendBootLog(`[skin] Active skin: ${activeSkinName}`, 'log-ok');
+  console.log(`[skin] Available skins: [${availableSkins.join(', ')}] | Active: ${activeSkinName}`);
+
   for (const dir of manifest.dirs) { try { FS.mkdirTree(`${dataRoot}/${dir}`); } catch {} }
   appendBootLog(`[fs] Mounted ${manifest.dirs.length} dirs, ${manifest.files.length} files`, 'log-ok');
-  const streamer = createAssetStreamer(FS, dataRoot, manifest);
+  const streamer = createAssetStreamer(FS, dataRoot, manifest, activeSkinName);
   window.__opentaikoAssets = streamer;
-  setStatus('Preloading core OpenTaiko assets...');
-  setLoadingProgress('preload', 8, '0/? files');
+  setStatus(`Preloading ${activeSkinName} assets...`);
+  setLoadingProgress('preload', 8, `0/? files (${activeSkinName})`);
   await streamer.loadBootTier((done, total, bytes, relPath) => {
     const pct = 8 + (done / total) * 82;
     const mb = (bytes / (1024 * 1024)).toFixed(1);
@@ -355,9 +482,9 @@ async function mountGameData(FS, dataRoot) {
     }
   });
   const s = streamer.getStats();
-  appendBootLog(`[fs] Tier 1 ready: ${s.loadedFiles}/${s.totalFiles} files (${s.loadedMB.toFixed(1)} MB)`, 'log-ok');
-  console.log(`[boot] Preloaded ${s.loadedFiles}/${s.totalFiles} tier1 assets (${s.loadedMB.toFixed(1)} MB) into ${dataRoot}`);
-  return streamer;
+  appendBootLog(`[fs] Tier 1 ready (${activeSkinName}): ${s.loadedFiles}/${s.totalFiles} files (${s.loadedMB.toFixed(1)} MB)`, 'log-ok');
+  console.log(`[boot] Preloaded ${s.loadedFiles}/${s.totalFiles} tier1 assets (${s.loadedMB.toFixed(1)} MB) for skin "${activeSkinName}" into ${dataRoot}`);
+  return { streamer, activeSkinName, availableSkins };
 }
 
 function decodeZipFilename(bytes, isUtf8) {
@@ -796,7 +923,11 @@ async function boot() {
 
     const dataRoot = '/opentaiko';
     try { Module.FS.mkdirTree(dataRoot); } catch {}
-    const streamer = await mountGameData(Module.FS, dataRoot);
+    const mountResult = await mountGameData(Module.FS, dataRoot);
+    const streamer = mountResult ? mountResult.streamer : null;
+    const activeSkinName = mountResult ? mountResult.activeSkinName : DEFAULT_SKIN_NAME;
+    const availableSkins = mountResult ? mountResult.availableSkins : [DEFAULT_SKIN_NAME];
+    let skinSwitching = false;
 
     // Wire skin upload modal before InitEngine / Config screen can call it
     setupSkinUploadModal(Module.FS, dataRoot, prog);
@@ -1047,6 +1178,71 @@ async function boot() {
     window.addEventListener('resize', syncCanvasResolution);
     window.addEventListener('orientationchange', () => setTimeout(syncCanvasResolution, 150));
 
+    let lastCheckedConfigMtime = lastConfigMtime;
+    function triggerSkinSwitch(targetSkinName, alreadyWrittenToConfig = false) {
+      if (skinSwitching) return false;
+      const match = availableSkins.find((s) => s.toLowerCase() === String(targetSkinName || '').toLowerCase());
+      if (!match) {
+        console.warn('[skin-switch] Unknown skin:', targetSkinName);
+        return false;
+      }
+      if (match === activeSkinName) return false;
+      skinSwitching = true;
+      console.log(`[skin-switch] Replacing "${activeSkinName}" -> "${match}" (downloading on reload)...`);
+      try {
+        const cfgPath = `${dataRoot}/Config.ini`;
+        let cfgText = '';
+        if (alreadyWrittenToConfig && Module.FS.analyzePath(cfgPath).exists) {
+          cfgText = Module.FS.readFile(cfgPath, { encoding: 'utf8' });
+        } else {
+          try { cfgText = localStorage.getItem(CONFIG_STORAGE_KEY) || ''; } catch {}
+          cfgText = replaceSkinPathInConfig(cfgText, match);
+          Module.FS.writeFile(cfgPath, cfgText);
+        }
+        const updated = replaceSkinPathInConfig(cfgText, match);
+        localStorage.setItem(CONFIG_STORAGE_KEY, updated);
+        localStorage.setItem(DEFAULT_SKIN_MIGRATION_KEY, '1');
+      } catch (e) {
+        console.error('[skin-switch] persist error:', e);
+      }
+      try { flushPersistence(true); } catch {}
+      if (loadingOverlay) {
+        bootOverlayActive = true;
+        loadingOverlay.classList.remove('hidden');
+      }
+      appendBootLog(`[skin] Switching skin: ${activeSkinName} -> ${match}`, 'log-ok');
+      appendBootLog(`[skin] Downloading "${match}" and replacing active skin...`, 'log-dim');
+      setLoadingProgress('skin', 0, `switching to ${match}`);
+      setStatus(`Switching skin to ${match}...`);
+      setTimeout(() => {
+        const url = new URL(location.href);
+        url.searchParams.delete('skin');
+        location.replace(url.toString());
+      }, 150);
+      return true;
+    }
+
+    function checkConfigSkinSwitch() {
+      if (skinSwitching) return false;
+      try {
+        const cfgPath = `${dataRoot}/Config.ini`;
+        const st = Module.FS.analyzePath(cfgPath);
+        if (!st.exists) return false;
+        const mt = Module.FS.stat(cfgPath).mtime.getTime();
+        if (mt === lastCheckedConfigMtime) return false;
+        lastCheckedConfigMtime = mt;
+        const text = Module.FS.readFile(cfgPath, { encoding: 'utf8' });
+        const selected = parseSkinNameFromConfig(text);
+        if (selected && selected.toLowerCase() !== activeSkinName.toLowerCase()) {
+          const isManifestSkin = availableSkins.some((s) => s.toLowerCase() === selected.toLowerCase());
+          if (isManifestSkin) {
+            return triggerSkinSwitch(selected, true);
+          }
+        }
+      } catch {}
+      return false;
+    }
+
     window.__opentaiko = {
       depsReport,
       initResult,
@@ -1065,6 +1261,10 @@ async function boot() {
       flushPersistence: () => flushPersistence(true),
       getConnectedGamepads: () => Array.from(connectedGamepads),
       openSkinUploadModal: () => globalThis.__opentaikoSkinUpload && globalThis.__opentaikoSkinUpload(),
+      getDefaultSkin: () => DEFAULT_SKIN_NAME,
+      getActiveSkin: () => activeSkinName,
+      getAvailableSkins: () => [...availableSkins],
+      switchSkin: (skinName) => triggerSkinSwitch(skinName, false),
       getMemoryStats: () => ({
         wasmHeapBytes: Module.HEAPU8 ? Module.HEAPU8.byteLength : 0,
         jsHeapUsedMB: performance.memory ? Number((performance.memory.usedJSHeapSize / (1024 * 1024)).toFixed(2)) : null,
@@ -1074,9 +1274,11 @@ async function boot() {
     const maxFrames = Number(new URLSearchParams(location.search).get('maxFrames') || 0);
     let lastStage = '';
     function tick(now) {
+      if (skinSwitching) return;
       pollGamepads();
       const t0 = performance.now();
       prog.RenderFrame(now);
+      if (checkConfigSkinSwitch()) return;
       const dt = (performance.now() - t0).toFixed(1);
       const fc = prog.GetFrameCount();
       const stage = prog.GetCurrentStage();

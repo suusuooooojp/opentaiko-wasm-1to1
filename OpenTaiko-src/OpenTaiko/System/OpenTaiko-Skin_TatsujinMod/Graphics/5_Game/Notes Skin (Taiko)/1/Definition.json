@@ -1,0 +1,139 @@
+{
+	"Name": {
+		"strings": {
+			"default": "Default"
+		}
+	},
+	"Notes": {
+		"Frames": 3,
+		"Animation": [
+			{
+				"FromCombo": 0,
+				"Rows": [
+					0
+				]
+			},
+			{
+				"FromCombo": 50,
+				"FromComboByDifficulty": {
+					"Easy": 10,
+					"Normal": 30,
+					"Hard": 50,
+					"Extreme": 50,
+					"ExtraExtreme": 50
+				},
+				"Rows": [
+					0,
+					0,
+					1,
+					1
+				]
+			},
+			{
+				"FromCombo": 100,
+				"FromComboByDifficulty": {
+					"Easy": 30,
+					"Normal": 50,
+					"Hard": 100,
+					"Extreme": 100,
+					"ExtraExtreme": 100
+				},
+				"Rows": [
+					0,
+					0,
+					2,
+					2
+				]
+			}
+		]
+	},
+	"Rolls": {
+		"Frames": 3,
+		"Animation": [
+			{
+				"FromCombo": 0,
+				"Rows": [
+					0
+				]
+			},
+			{
+				"FromCombo": 50,
+				"FromComboByDifficulty": {
+					"Easy": 10,
+					"Normal": 30,
+					"Hard": 50,
+					"Extreme": 50,
+					"ExtraExtreme": 50
+				},
+				"Rows": [
+					0,
+					0,
+					1,
+					1
+				]
+			},
+			{
+				"FromCombo": 100,
+				"FromComboByDifficulty": {
+					"Easy": 30,
+					"Normal": 50,
+					"Hard": 100,
+					"Extreme": 100,
+					"ExtraExtreme": 100
+				},
+				"Rows": [
+					0,
+					0,
+					2,
+					2
+				]
+			}
+		]
+	},
+	"Balloons": {
+		"Frames": 3,
+		"Animation": [
+			{
+				"FromCombo": 0,
+				"Rows": [
+					0
+				]
+			},
+			{
+				"FromCombo": 50,
+				"FromComboByDifficulty": {
+					"Easy": 10,
+					"Normal": 30,
+					"Hard": 50,
+					"Extreme": 50,
+					"ExtraExtreme": 50
+				},
+				"Rows": [
+					0,
+					0,
+					1,
+					1
+				]
+			},
+			{
+				"FromCombo": 100,
+				"FromComboByDifficulty": {
+					"Easy": 30,
+					"Normal": 50,
+					"Hard": 100,
+					"Extreme": 100,
+					"ExtraExtreme": 100
+				},
+				"Rows": [
+					0,
+					0,
+					2,
+					2
+				]
+			}
+		]
+	},
+	"FlyingNotesFrame": 1,
+	"PartnerNotesScale": 1.4142,
+	"GiantNotesScale": 2.0
+}

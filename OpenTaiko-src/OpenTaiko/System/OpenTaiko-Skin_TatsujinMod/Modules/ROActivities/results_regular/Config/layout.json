@@ -1,0 +1,223 @@
+{
+    "_note": "1920x1080 pixels; x/y lists are per side (left, right) for one or two players; 4p and 5p are added to ui_move for 3-4 and 5 players",
+    "use_1p_ui": true,
+    "panel_dy": { "_note": "the panels and what is on them, this far below their ui_move place (per player)", "4p": [145, 125, 145, 125] },
+    "ui_move": {
+        "4p": {
+            "x": [-190, 290, 770, 1220],
+            "y": [70, 90, 70, 90]
+        },
+        "5p": {
+            "x": [0, 0, 640, 640, 1280],
+            "y": [170, 625, 170, 625, 170]
+        }
+    },
+    "music_name": {
+        "x": 960,
+        "y": 45,
+        "font_size": 37,
+        "max_width": 990,
+        "color": [255, 255, 255, 255],
+        "outline": [0, 0, 0, 255]
+    },
+    "difficulty": {
+        "_note": "the played difficulty's circle with its level, as the song select's song info, centred; over_characters: the layouts that draw it over the characters",
+        "x": [105, 1058],
+        "y": [166, 166],
+        "4p": [450, -43],
+        "5p": [290, 52],
+        "scale_2p": 0.8,
+        "scale_4p": 0.8,
+        "scale_5p": 0.85,
+        "over_characters": ["5p"],
+        "plus_dx": -8,
+        "plus_dy": -14
+    },
+    "gauge_frame": {
+        "x": [82, 1035],
+        "y": [210, 210],
+        "4p": [528, 10000],
+        "5p": [220, 400]
+    },
+    "gauge": {
+        "x": [85, 1038],
+        "y": [210, 210],
+        "4p": [261, 345],
+        "5p": [222, 406],
+        "rect": [0, 0, 730, 54],
+        "scale_x_3p": 0.5
+    },
+    "rainbow": {
+        "x": [85, 1038],
+        "y": [216, 216],
+        "4p": [261, 345],
+        "5p": [222, 406]
+    },
+    "clear_text": {
+        "x": [661, 1614],
+        "y": [213, 213],
+        "4p": [598, 369],
+        "5p": [560, 430],
+        "rect": [0, 52, 63, 30],
+        "clear_rect": [63, 52, 63, 30]
+    },
+    "soul_fire": {
+        "x": [864, 1816],
+        "y": [240, 240],
+        "4p": [922, 10000],
+        "5p": [614, 430]
+    },
+    "soul_text": {
+        "x": [862, 1815],
+        "y": [238, 238],
+        "4p": [920, 10000],
+        "5p": [612, 428]
+    },
+    "numbers": {
+        "_note": "the counts: each row its value, right-aligned digits of Number.png",
+        "interval": [33, 0],
+        "scale_4p": 0.75,
+        "scale_5p": 0.8,
+        "rows": [
+            {
+                "x": [720, 1673],
+                "y": [282, 282],
+                "4p": [285, 140],
+                "5p": [497, 108],
+                "value": "good"
+            },
+            {
+                "x": [720, 1673],
+                "y": [345, 345],
+                "4p": [376, 140],
+                "5p": [497, 153],
+                "value": "ok"
+            },
+            {
+                "x": [720, 1673],
+                "y": [408, 408],
+                "4p": [470, 140],
+                "5p": [497, 199],
+                "value": "bad"
+            },
+            {
+                "x": [720, 1673],
+                "y": [471, 471],
+                "4p": [470, 198],
+                "5p": [497, 260],
+                "value": "roll"
+            },
+            {
+                "x": [720, 1673],
+                "y": [534, 534],
+                "4p": [470, 238],
+                "5p": [497, 300],
+                "value": "combo"
+            },
+            {
+                "x": [577, 1072],
+                "y": [668, 668],
+                "4p": [340, 288],
+                "5p": [364, 348],
+                "value": "adlib",
+                "show": false
+            },
+            {
+                "x": [750, 1245],
+                "y": [668, 668],
+                "4p": [470, 288],
+                "5p": [497, 348],
+                "value": "boom",
+                "show": false
+            }
+        ]
+    },
+    "score": {
+        "x": [442, 1395],
+        "y": [322, 322],
+        "4p": [565, 22],
+        "5p": [595, 22],
+        "interval": [49, 0],
+        "scale_4p": 0.7,
+        "scale_5p": 0.7
+    },
+    "score_rank": {
+        "x": [202, 1155],
+        "y": [508, 508],
+        "4p": [540, 810],
+        "5p": [285, 255],
+        "scale_2p": 0.65,
+        "scale_4p": 0.6,
+        "scale_5p": 0.4
+    },
+    "crown": {
+        "x": [393, 1345],
+        "y": [504, 504],
+        "4p": [540, 670],
+        "5p": [55, 50],
+        "scale_2p": 0.88,
+        "scale_4p": 0.7,
+        "scale_5p": 0.55
+    },
+    "nameplate": {
+        "x": [50, 1548],
+        "y": [932, 932],
+        "4p": [300, 900],
+        "5p": [0, 345]
+    },
+    "modicons": {
+        "x": [48, 1542],
+        "y": [1017, 1017],
+        "4p": [2, 340],
+        "5p": [2, 305]
+    },
+    "chara": {
+        "_note": "the character stands at the nameplate, dx right of its left edge",
+        "dx": 165,
+        "dx_4p": 120,
+        "scale_4p": 0.7,
+        "scale_5p": 0.6
+    },
+    "puchichara": {
+        "_note": "off the character; frames side by side in its Chara.png",
+        "dx": [-100, 100],
+        "dy": [-100, -100],
+        "offset": [-32, -32],
+        "frames": 2,
+        "scale": 0.9,
+        "bob_px": 12
+    },
+    "plate_shine": {
+        "x": [[499, 513, 276, 297, 283, 463], [1873, 1887, 1650, 1671, 1657, 1837]],
+        "y": [[1005, 930, 975, 1030, 837, 813], [1005, 930, 975, 1030, 837, 813]],
+        "scale": 0.15
+    },
+    "speech_bubble_v2": {
+        "x": [645, 1315],
+        "y": [775, 775],
+        "x_2p": [645, 1275],
+        "y_2p": [785, 785],
+        "4p": [447, 430],
+        "5p": [180, 180],
+        "scale": 0.9,
+        "scale_1p": 1.0,
+        "scale_more": 0.5,
+        "text_offset": [0, -20],
+        "text_size": 30,
+        "text_max_width": 560,
+        "text_color": [255, 255, 255, 255],
+        "text_outline": [0, 0, 0, 255]
+    },
+    "ai": {
+        "_note": "the AI battle: a badge per section, five to a page",
+        "batch": [1326, 282],
+        "batch_move": [156, 65],
+        "plate_offset": [82, 12],
+        "text_offset": [165, 40],
+        "text_size": 20,
+        "text_color": [255, 255, 255, 255],
+        "text_outline": [0, 0, 0, 255],
+        "per_page": 5,
+        "win_flag": [1420, 790]
+    }
+}
