@@ -1134,12 +1134,29 @@ async function boot() {
         });
         if (bytes && bytes.byteLength > 0) {
           const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-          Module.FS.writeFile(`${dataRoot}/Saves.db3`, arr);
-          persistStats.savesRestored = true;
-          lastSavesSize = arr.byteLength;
-          try { lastSavesMtime = Module.FS.stat(`${dataRoot}/Saves.db3`).mtime.getTime(); } catch {}
-          appendBootLog(`[persist] Restored Saves.db3 (${arr.byteLength} bytes)`, 'log-dim');
-          console.log(`[persist] Restored Saves.db3 (${arr.byteLength} bytes) from IndexedDB`);
+          const DONCHAN_MIGRATION_KEY = 'opentaiko.defaultSavesMigrated.donchan_v1';
+          let skipOldSave = false;
+          try {
+            if (!localStorage.getItem(DONCHAN_MIGRATION_KEY)) {
+              localStorage.setItem(DONCHAN_MIGRATION_KEY, '1');
+              const ascii = new TextDecoder('utf-8', { fatal: false }).decode(arr);
+              if (!ascii.includes('02 - Don-chan')) {
+                skipOldSave = true;
+                appendBootLog('[persist] Migrating old Saves.db3 -> default Don-chan save', 'log-ok');
+                console.log('[persist] One-time migration: old cached Saves.db3 lacked 02 - Don-chan; using bundled Don-chan Saves.db3');
+              }
+            }
+          } catch {}
+          if (!skipOldSave) {
+            Module.FS.writeFile(`${dataRoot}/Saves.db3`, arr);
+            persistStats.savesRestored = true;
+            lastSavesSize = arr.byteLength;
+            try { lastSavesMtime = Module.FS.stat(`${dataRoot}/Saves.db3`).mtime.getTime(); } catch {}
+            appendBootLog(`[persist] Restored Saves.db3 (${arr.byteLength} bytes)`, 'log-dim');
+            console.log(`[persist] Restored Saves.db3 (${arr.byteLength} bytes) from IndexedDB`);
+          }
+        } else {
+          try { localStorage.setItem('opentaiko.defaultSavesMigrated.donchan_v1', '1'); } catch {}
         }
       } catch (e) { persistStats.lastError = String(e); }
     }
