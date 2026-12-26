@@ -277,11 +277,7 @@ function isBootCritical(relPath, activeSkinName) {
   if (relPath.startsWith('Global/HitSounds/')) return true;
   if (relPath === 'Lang/font.ttf' || relPath.startsWith('Lang/en/') || relPath.startsWith('Lang/ja/')) return true;
   if (relPath.startsWith('Lang/') && relPath.endsWith('/lang.json')) return true;
-  if (relPath.startsWith('Songs/05 OpenTaiko Chapter V/')) return true;
-  if (relPath.startsWith('Songs/')) {
-    const low = relPath.toLowerCase();
-    return CHART_META_EXTS.some((ext) => low.endsWith(ext));
-  }
+  if (relPath.startsWith('Songs/')) return true;
   // Keep lightweight descriptor stubs for ALL skins so inactive skins stay selectable in Theme settings.
   if (isSkinDescriptorFile(relPath)) return true;
   return isSkinBootCritical(relPath, activeSkinName);
