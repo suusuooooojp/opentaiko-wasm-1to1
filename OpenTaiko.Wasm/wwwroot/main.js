@@ -227,6 +227,7 @@ function isSkinBootCritical(relPath, activeSkinName) {
     for (const d of [
       '3_Mob/',
       '4_CourseSymbol/',
+      '5_Background/Normal/',
       '6_Taiko/',
       '7_Gauge/',
       '8_Footer/',
