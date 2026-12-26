@@ -126,8 +126,30 @@ function getRenderedGameRect() {
 
 const DEFAULT_SKIN_NAME = 'OpenTaiko-Skin_TatsujinMod';
 const DEFAULT_SKIN_MIGRATION_KEY = 'opentaiko.defaultSkinMigrated.tatsujin_v1';
+const DEFAULT_LANG = 'ja';
+const DEFAULT_LANG_MIGRATION_KEY = 'opentaiko.defaultLangMigrated.ja_v1';
 const CONFIG_STORAGE_KEY = 'opentaiko.fs.Config.ini';
 const CHART_META_EXTS = ['.tja', '.def', '.osu', '.bms', '.dtx', '.ini', '.json', '.png', '.jpg', '.jpeg', '.txt'];
+
+function parseLangFromConfig(configText) {
+  if (!configText) return null;
+  const m = /^\s*Lang\s*=\s*(.+?)\s*$/mi.exec(configText);
+  return m ? m[1].trim() : null;
+}
+
+function replaceLangInConfig(configText, lang) {
+  const line = `Lang=${lang}`;
+  if (!configText || !configText.trim()) {
+    return `[System]\n${line}\n`;
+  }
+  if (/^\s*Lang\s*=/mi.test(configText)) {
+    return configText.replace(/^\s*Lang\s*=.*$/mi, line);
+  }
+  if (/^\s*\[System\]\s*$/mi.test(configText)) {
+    return configText.replace(/^\s*\[System\]\s*$/mi, `[System]\n${line}`);
+  }
+  return `[System]\n${line}\n\n${configText}`;
+}
 
 function parseSkinNameFromConfig(configText) {
   if (!configText) return null;
@@ -253,7 +275,7 @@ function isBootCritical(relPath, activeSkinName) {
   if (relPath.startsWith('Global/Characters/')) return true;
   if (relPath.startsWith('Global/PuchiChara/')) return true;
   if (relPath.startsWith('Global/HitSounds/')) return true;
-  if (relPath === 'Lang/font.ttf' || relPath.startsWith('Lang/en/')) return true;
+  if (relPath === 'Lang/font.ttf' || relPath.startsWith('Lang/en/') || relPath.startsWith('Lang/ja/')) return true;
   if (relPath.startsWith('Lang/') && relPath.endsWith('/lang.json')) return true;
   if (relPath.startsWith('Songs/05 OpenTaiko Chapter V/')) return true;
   if (relPath.startsWith('Songs/')) {
@@ -418,13 +440,30 @@ function resolveInitialSkinName(availableSkins) {
     try { return Boolean(localStorage.getItem(DEFAULT_SKIN_MIGRATION_KEY)); } catch { return true; }
   })();
 
+  const langMigrated = (() => {
+    try { return Boolean(localStorage.getItem(DEFAULT_LANG_MIGRATION_KEY)); } catch { return true; }
+  })();
+
   if (!savedCfg) {
     const def = pickIfValid(DEFAULT_SKIN_NAME) || availableSkins[0] || DEFAULT_SKIN_NAME;
     try {
-      localStorage.setItem(CONFIG_STORAGE_KEY, replaceSkinPathInConfig('', def));
+      localStorage.setItem(CONFIG_STORAGE_KEY, replaceLangInConfig(replaceSkinPathInConfig('', def), DEFAULT_LANG));
       localStorage.setItem(DEFAULT_SKIN_MIGRATION_KEY, '1');
+      localStorage.setItem(DEFAULT_LANG_MIGRATION_KEY, '1');
     } catch {}
     return def;
+  }
+
+  // One-time default language migration to Japanese (subsequent manual choices are preserved).
+  if (!langMigrated) {
+    try {
+      localStorage.setItem(DEFAULT_LANG_MIGRATION_KEY, '1');
+      const curLang = parseLangFromConfig(savedCfg);
+      if (!curLang || curLang.toLowerCase() === 'en') {
+        savedCfg = replaceLangInConfig(savedCfg, DEFAULT_LANG);
+        localStorage.setItem(CONFIG_STORAGE_KEY, savedCfg);
+      }
+    } catch {}
   }
 
   const savedSkin = pickIfValid(parseSkinNameFromConfig(savedCfg));
