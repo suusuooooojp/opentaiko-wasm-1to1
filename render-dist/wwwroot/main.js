@@ -268,12 +268,100 @@ function isSkinBootCritical(relPath, activeSkinName) {
   return false;
 }
 
-function isBootCritical(relPath, activeSkinName) {
+const DEFAULT_CHARACTER_NAME = '02 - Don-chan';
+const AI_BATTLE_CHARACTER_NAME = '03 - AI-san';
+const ACTIVE_CHARACTERS_STORAGE_KEY = 'opentaiko.activeCharacters';
+const CHARA_STUB_FILES = new Set([
+  'Metadata.json',
+  'CharaConfig.txt',
+  'Effects.json',
+  'Unlock.json',
+  'Portrait.png',
+  'Preview.png',
+  'Render.png',
+]);
+
+function getCharacterNameFromPath(relPath) {
+  if (!relPath.startsWith('Global/Characters/')) return null;
+  const rest = relPath.slice('Global/Characters/'.length);
+  const slash = rest.indexOf('/');
+  if (slash <= 0) return null;
+  return rest.slice(0, slash);
+}
+
+function isCharacterDescriptorFile(relPath) {
+  const chara = getCharacterNameFromPath(relPath);
+  if (!chara) return false;
+  const inner = relPath.slice(`Global/Characters/${chara}/`.length);
+  return CHARA_STUB_FILES.has(inner);
+}
+
+function getAvailableCharacters(manifest) {
+  const set = new Set();
+  for (const [p] of manifest.files || []) {
+    const c = getCharacterNameFromPath(p);
+    if (c) set.add(c);
+  }
+  return Array.from(set).sort();
+}
+
+function getAvailablePuchiChara(manifest) {
+  const set = new Set();
+  for (const [p] of manifest.files || []) {
+    if (!p.startsWith('Global/PuchiChara/')) continue;
+    const rest = p.slice('Global/PuchiChara/'.length);
+    const slash = rest.indexOf('/');
+    if (slash > 0) set.add(rest.slice(0, slash));
+  }
+  return Array.from(set).sort();
+}
+
+function resolveInitialCharacters(availableCharacters) {
+  const pickMatch = (name) => {
+    if (!name) return null;
+    return availableCharacters.find((c) => c.toLowerCase() === String(name).trim().toLowerCase()) || null;
+  };
+  const active = new Set();
+  const none = pickMatch('00 - None');
+  if (none) active.add(none);
+  const def = pickMatch(DEFAULT_CHARACTER_NAME);
+  if (def) active.add(def);
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(ACTIVE_CHARACTERS_STORAGE_KEY) || '[]');
+    if (Array.isArray(saved)) {
+      for (const s of saved) {
+        const m = pickMatch(s);
+        if (m) active.add(m);
+      }
+    }
+  } catch {}
+
+  try {
+    const q = new URLSearchParams(location.search).get('chara');
+    if (q) {
+      for (const part of q.split(',')) {
+        const m = pickMatch(part);
+        if (m) active.add(m);
+      }
+    }
+  } catch {}
+
+  return Array.from(active).sort();
+}
+
+function isBootCritical(relPath, activeSkinName, activeCharacterSet) {
   if (relPath === 'Saves.db3' || relPath === 'CharaScript.lua') return true;
   if (relPath.startsWith('Databases/')) return true;
   if (relPath.startsWith('Global/Modules/')) return true;
-  if (relPath.startsWith('Global/Characters/')) return true;
-  if (relPath.startsWith('Global/PuchiChara/')) return true;
+  if (relPath.startsWith('Global/Characters/')) {
+    // Only preload full assets for the active character(s); all others stay as lightweight stubs until selected.
+    const chara = getCharacterNameFromPath(relPath);
+    if (!chara) return false;
+    if (activeCharacterSet && activeCharacterSet.has(chara)) return true;
+    return isCharacterDescriptorFile(relPath);
+  }
+  if (relPath.startsWith('Global/PuchiChara/')) return true; // All 52 PuchiChara are ~5.5 MB total.
   if (relPath.startsWith('Global/HitSounds/')) return true;
   if (relPath === 'Lang/font.ttf' || relPath.startsWith('Lang/en/') || relPath.startsWith('Lang/ja/')) return true;
   if (relPath.startsWith('Lang/') && relPath.endsWith('/lang.json')) return true;
@@ -283,7 +371,7 @@ function isBootCritical(relPath, activeSkinName) {
   return isSkinBootCritical(relPath, activeSkinName);
 }
 
-function createAssetStreamer(FS, dataRoot, manifest, activeSkinName) {
+function createAssetStreamer(FS, dataRoot, manifest, activeSkinName, activeCharacterSet = new Set()) {
   const loadedSet = new Set();
   const inFlight = new Map();
   let totalBytes = 0;
@@ -359,16 +447,22 @@ function createAssetStreamer(FS, dataRoot, manifest, activeSkinName) {
     },
     startBackgroundStreaming: () => {
       // Prioritize strictly by player journey for the ACTIVE skin only (inactive skins stay as stubs until selected).
+      // Other characters (except AI battle's 03 - AI-san) stay strictly on-demand until selected.
       const skinPrefix = `System/${activeSkinName}/`;
+      const aiCharaPrefix = `Global/Characters/${AI_BATTLE_CHARACTER_NAME}/`;
       const p1GameCore = [];   // Normal bg + Dancers + AI/Dan bg
       const p2Songs = [];      // Remaining bundled song audio (Dan-i Dojo, Taiko Towers)
       const p3Results = [];    // Results screens + End animations
-      const p4Rest = [];       // Tower bg, SongSelect extras, OnlineLounge, CJK CN font, side modules
+      const p4Rest = [];       // Tower bg, SongSelect extras, OnlineLounge, CJK CN font, side modules, AI-san
       for (const entry of allFiles) {
         const p = entry[0];
         if (loadedSet.has(p)) continue;
         if (p.startsWith('Songs/')) {
           p2Songs.push(entry);
+          continue;
+        }
+        if (p.startsWith(aiCharaPrefix)) {
+          p4Rest.push(entry);
           continue;
         }
         if (!p.startsWith(skinPrefix)) continue;
@@ -404,8 +498,29 @@ function createAssetStreamer(FS, dataRoot, manifest, activeSkinName) {
       loadBatch(tier2, 6, 'tier2-bg');
     },
     loadBootTier: (onProgress = null) => {
-      const critical = allFiles.filter(([p]) => isBootCritical(p, activeSkinName));
+      const critical = allFiles.filter(([p]) => isBootCritical(p, activeSkinName, activeCharacterSet));
       return loadBatch(critical, 8, `tier1-boot:${activeSkinName}`, onProgress);
+    },
+    ensureCharacterLoaded: async (charaName, onProgress = null) => {
+      const prefix = `Global/Characters/${charaName}/`;
+      const subset = allFiles.filter(([p]) => p.startsWith(prefix) && !loadedSet.has(p));
+      if (subset.length === 0) {
+        activeCharacterSet.add(charaName);
+        return 0;
+      }
+      const ok = await loadBatch(subset, 8, `chara:${charaName}`, onProgress);
+      activeCharacterSet.add(charaName);
+      return ok;
+    },
+    ensurePuchiCharaLoaded: async (name, onProgress = null) => {
+      const prefix = `Global/PuchiChara/${name}/`;
+      const subset = allFiles.filter(([p]) => p.startsWith(prefix) && !loadedSet.has(p));
+      if (subset.length === 0) return 0;
+      return loadBatch(subset, 8, `puchichara:${name}`, onProgress);
+    },
+    isCharacterFullyLoaded: (charaName) => {
+      const prefix = `Global/Characters/${charaName}/`;
+      return allFiles.every(([p]) => !p.startsWith(prefix) || loadedSet.has(p));
     },
   };
 }
@@ -497,13 +612,20 @@ async function mountGameData(FS, dataRoot) {
   const manifest = await resp.json();
   const availableSkins = getAvailableSkins(manifest);
   const activeSkinName = resolveInitialSkinName(availableSkins);
+  const availableCharacters = getAvailableCharacters(manifest);
+  const activeCharacters = resolveInitialCharacters(availableCharacters);
+  const activeCharacterSet = new Set(activeCharacters);
+  const availablePuchiChara = getAvailablePuchiChara(manifest);
   appendBootLog(`[skin] Available: ${availableSkins.join(', ')}`, 'log-dim');
   appendBootLog(`[skin] Active skin: ${activeSkinName}`, 'log-ok');
+  appendBootLog(`[chara] Active: ${activeCharacters.join(', ')} (${availableCharacters.length} total, others on-demand)`, 'log-ok');
+  appendBootLog(`[puchi] ${availablePuchiChara.length} PuchiChara available`, 'log-dim');
   console.log(`[skin] Available skins: [${availableSkins.join(', ')}] | Active: ${activeSkinName}`);
+  console.log(`[chara] Active characters: [${activeCharacters.join(', ')}] | On-demand pool: ${availableCharacters.length} total | PuchiChara: ${availablePuchiChara.length}`);
 
   for (const dir of manifest.dirs) { try { FS.mkdirTree(`${dataRoot}/${dir}`); } catch {} }
   appendBootLog(`[fs] Mounted ${manifest.dirs.length} dirs, ${manifest.files.length} files`, 'log-ok');
-  const streamer = createAssetStreamer(FS, dataRoot, manifest, activeSkinName);
+  const streamer = createAssetStreamer(FS, dataRoot, manifest, activeSkinName, activeCharacterSet);
   window.__opentaikoAssets = streamer;
   setStatus(`Preloading ${activeSkinName} assets...`);
   setLoadingProgress('preload', 8, `0/? files (${activeSkinName})`);
@@ -519,7 +641,7 @@ async function mountGameData(FS, dataRoot) {
   const s = streamer.getStats();
   appendBootLog(`[fs] Tier 1 ready (${activeSkinName}): ${s.loadedFiles}/${s.totalFiles} files (${s.loadedMB.toFixed(1)} MB)`, 'log-ok');
   console.log(`[boot] Preloaded ${s.loadedFiles}/${s.totalFiles} tier1 assets (${s.loadedMB.toFixed(1)} MB) for skin "${activeSkinName}" into ${dataRoot}`);
-  return { streamer, activeSkinName, availableSkins };
+  return { streamer, activeSkinName, availableSkins, availableCharacters, activeCharacters, availablePuchiChara };
 }
 
 function decodeZipFilename(bytes, isUtf8) {
@@ -962,6 +1084,9 @@ async function boot() {
     const streamer = mountResult ? mountResult.streamer : null;
     const activeSkinName = mountResult ? mountResult.activeSkinName : DEFAULT_SKIN_NAME;
     const availableSkins = mountResult ? mountResult.availableSkins : [DEFAULT_SKIN_NAME];
+    const availableCharacters = mountResult ? mountResult.availableCharacters : [DEFAULT_CHARACTER_NAME];
+    const activeCharacters = mountResult ? mountResult.activeCharacters : [DEFAULT_CHARACTER_NAME];
+    const availablePuchiChara = mountResult ? mountResult.availablePuchiChara : [];
     let skinSwitching = false;
 
     // Wire skin upload modal before InitEngine / Config screen can call it
@@ -1300,6 +1425,26 @@ async function boot() {
       getActiveSkin: () => activeSkinName,
       getAvailableSkins: () => [...availableSkins],
       switchSkin: (skinName) => triggerSkinSwitch(skinName, false),
+      getAvailableCharacters: () => [...availableCharacters],
+      getLoadedCharacters: () => availableCharacters.filter((c) => streamer && streamer.isCharacterFullyLoaded(c)),
+      getAvailablePuchiChara: () => [...availablePuchiChara],
+      loadCharacter: async (charaName) => {
+        if (!streamer) return false;
+        const match = availableCharacters.find((c) => c.toLowerCase() === String(charaName || '').trim().toLowerCase());
+        if (!match) {
+          console.warn('[chara] Unknown character:', charaName);
+          return false;
+        }
+        const loaded = await streamer.ensureCharacterLoaded(match);
+        try {
+          const prev = JSON.parse(localStorage.getItem(ACTIVE_CHARACTERS_STORAGE_KEY) || '[]');
+          const next = Array.from(new Set([...(Array.isArray(prev) ? prev : []), match]));
+          localStorage.setItem(ACTIVE_CHARACTERS_STORAGE_KEY, JSON.stringify(next));
+        } catch {}
+        if (!activeCharacters.includes(match)) activeCharacters.push(match);
+        console.log(`[chara] On-demand loaded "${match}" (${loaded} new files)`);
+        return true;
+      },
       getMemoryStats: () => ({
         wasmHeapBytes: Module.HEAPU8 ? Module.HEAPU8.byteLength : 0,
         jsHeapUsedMB: performance.memory ? Number((performance.memory.usedJSHeapSize / (1024 * 1024)).toFixed(2)) : null,

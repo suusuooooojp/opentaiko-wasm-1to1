@@ -1,0 +1,14 @@
+{
+  "name": {
+    "strings": {
+      "default": "Hatsune Miku",
+      "ja": "初音ミク"
+    }
+  },
+  "rarity": "Rare",
+  "author": {
+    "strings": {
+      "default": "Personal Mod (Hatsune Miku Custom)"
+    }
+  }
+}

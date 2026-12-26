@@ -1,0 +1,5 @@
+{
+    "gauge":"Normal",
+	"bombFactor":10,
+	"fuseRollFactor":4
+}

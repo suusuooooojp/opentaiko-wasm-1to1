@@ -1,0 +1,70 @@
+{
+	"name" : {
+		"strings": {
+			"default": "AItritus",
+			"ru": "АЙтритус",
+			"zh": "爱特里图斯",
+			"ja": "アイトリタス",
+			"ko": "아이트리투스"
+		}
+	},
+    "rarity": "Rare",
+	"author": {
+		"strings": {
+			"default": "Dashy (OPTK) ft. Ryuuko (OPTK)",
+			"ru": "Дэши (OPTK) ft. Рюуко (OPTK)",
+			"zh": "Dashy（OPTK）ft. Ryuuko（OPTK）"
+		}
+	},
+	"description": {
+		"strings": {
+			"default": "A mysterious, and emotion-less hi-tech robot girl from a distant future,\ndesigned to analyze music to make it into a weapon.\nAlthough she can't feel emotion herself, she works\nhard and enjoys learning about them to be able to someday.",
+			"ru": "Таинственная и бесчувственная высокотехнологичная девушка-робот из далёкого будущего,\nсозданная для анализа музыки и превращения её в оружие.\nХотя сама она не умеет испытывать эмоции, она усердно\nработает и с удовольствием изучает их, чтобы когда-нибудь научиться.",
+			"zh": "来自遥远未来的一个神秘的、没有感情的高科技机器人女孩，\n其设计旨在分析音乐以使其成为武器。\n虽然她自己不能感受到情感，但她努力\n工作，喜欢学习它们，以便有一天能够自学。"
+		}
+	},
+	"speechtext": [
+		{
+			"strings": {
+				"default": "I'm sorry, I don't\nquite understand...",
+				"ru": "Извините, я не\nсовсем понимаю...",
+				"zh": "抱歉，我十分\n不明白……"
+			}
+		},
+		{
+			"strings": {
+				"default": "A minor error has occurred.",
+				"ru": "Произошла незначительная ошибка.",
+				"zh": "发生了小错误。"
+			}
+		},
+		{
+			"strings": {
+				"default": "A success, as planned.",
+				"ru": "Все прошло успешно, \nкак и планировалось.",
+				"zh": "按计划成功。"
+			}
+		},
+		{
+			"strings": {
+				"default": "These are rather \nunique results...",
+				"ru": "Это довольно \nуникальные результаты...",
+				"zh": "这些是十分独一\n无二的结果……"
+			}
+		},
+		{
+			"strings": {
+				"default": "This is a wonderful \ndiscovery...!",
+				"ru": "Это замечательное \nоткрытие...!",
+				"zh": "这是美妙的\n发现……！"
+			}
+		},
+		{
+			"strings": {
+				"default": "What an interesting result...",
+				"ru": "Какой интересный результат...",
+				"zh": "多么有趣的结果……"
+			}
+		}
+	]
+}

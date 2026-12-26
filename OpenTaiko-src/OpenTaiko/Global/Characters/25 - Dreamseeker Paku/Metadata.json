@@ -1,0 +1,60 @@
+{
+	"name" : {
+		"strings": {
+			"default": "Dreamseeker Paku",
+			"fr": "Paku le chercheur de rêves",
+			"ja": "ドリームシーカー・パク",
+			"de": "Traumsucher Paku",
+			"es": "Paku, buscador de sueños",
+			"nl": "Dromenzoeker Paku",
+			"ru": "Искатель снов Паку",
+			"ko": "드림시커 파쿠",
+			"zh": "寻梦者帕库"
+		}
+	},
+    "rarity": "Rare",
+	"author": {
+		"strings": {
+			"default": "Dashy (OPTK)",
+			"ru": "Дэши (OPTK)",
+			"zh": "Dashy（OPTK）"
+		}
+	},
+	"description": {
+		"strings": {
+			"default": "A strange creature with canine ears, striped paws, and a skinny tail.\nAs a hero on patrol, he eats scrumptious nightmares to remove\nthem from dreams that should have been sweet."
+			}
+		},
+	"speechtext": [
+		{
+			"strings": {
+				"default": "oh"
+			}
+		},
+		{
+			"strings": {
+				"default": "oops"
+			}
+		},
+		{
+			"strings": {
+				"default": "delicious.\ni'll return whenever you need."
+			}
+		},
+		{
+			"strings": {
+				"default": "a job \nwell done."
+			}
+		},
+		{
+			"strings": {
+				"default": "this dream is \nnow crystal clear"
+			}
+		},
+		{
+			"strings": {
+				"default": "a beautiful memory \nbehind closed eyes \n and a smile"
+			}
+		}
+	]
+}

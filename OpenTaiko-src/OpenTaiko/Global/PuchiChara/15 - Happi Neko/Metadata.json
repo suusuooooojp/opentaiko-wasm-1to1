@@ -1,0 +1,14 @@
+﻿{
+  "name": {
+    "strings": {
+      "default": "Happi Neko",
+      "ja": "はっぴネコ"
+    }
+  },
+  "rarity": "Rare",
+  "author": {
+    "strings": {
+      "default": "Akira Nijiiro Skin"
+    }
+  }
+}
