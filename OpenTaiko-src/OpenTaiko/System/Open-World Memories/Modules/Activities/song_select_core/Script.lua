@@ -705,6 +705,11 @@ function update(ts)
         if not Search.checkSearchReady() then
             Sort.applySort(); Nav.refreshPage(true)
         end
+    elseif not isSortDialogActive and G.songList ~= nil then
+        local savWasm = GetSaveFile(G.highlightedPlayer)
+        if savWasm ~= nil and math.floor(savWasm:GetGlobalCounter("ss_wasm_search_root") + 0.5) == 1 then
+            Search.checkSearchReady()
+        end
     end
     G.wasSortDialogActive = isSortDialogActive
 

@@ -1726,8 +1726,8 @@ async function boot() {
       const barH = Math.max(28, Math.round(rect.height * (66 / 1080)));
       const headerTop = rect.top + rect.height * (27 / 1080);
       const left = rect.left + rect.width * (430 / 1920);
-      const rightLimit = rect.left + rect.width * (1260 / 1920);
-      const width = Math.max(180, Math.min(rect.width * (620 / 1920), rightLimit - left));
+      const rightLimit = rect.left + rect.width * (930 / 1920);
+      const width = Math.max(180, Math.min(rect.width * (500 / 1920), rightLimit - left));
       songSearchBar.style.top = `${Math.round(headerTop)}px`;
       songSearchBar.style.left = `${Math.round(left)}px`;
       songSearchBar.style.height = `${barH}px`;

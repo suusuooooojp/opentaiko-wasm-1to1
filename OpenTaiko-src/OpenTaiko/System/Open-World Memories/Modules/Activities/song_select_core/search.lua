@@ -68,6 +68,12 @@ function M.checkSearchReady()
     if #results > 0 then
         G.songList:OpenVirtualFolder(baseFolder, results, folderTitle)
         G.applySort()
+        if fromRoot then
+            local sel = G.songList:GetSelectedSongNode()
+            if sel ~= nil and not sel.IsSong then
+                G.songList:Move(1)
+            end
+        end
         G.navRefreshPage()
         G.sounds.Decide:Play()
     else
