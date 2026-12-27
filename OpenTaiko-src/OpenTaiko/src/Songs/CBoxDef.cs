@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Drawing;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -56,8 +56,22 @@ internal class CBoxDef {
 	private static readonly Regex KeyAndValueRegex =
 		new Regex(@"^[ \t]*(#[A-Z0-9]+)(?::\s?|\s)(.+?)?$", RegexOptions.Compiled);
 
+	private static StreamReader OpenBoxDefReader(string boxdefFileName) {
+		byte[] bytes = File.ReadAllBytes(boxdefFileName);
+		if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF) {
+			return new StreamReader(new MemoryStream(bytes, 3, bytes.Length - 3), Encoding.UTF8, detectEncodingFromByteOrderMarks: false);
+		}
+		try {
+			var strictUtf8 = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+			string text = strictUtf8.GetString(bytes);
+			return new StreamReader(new MemoryStream(Encoding.UTF8.GetBytes(text)), Encoding.UTF8, detectEncodingFromByteOrderMarks: false);
+		} catch (DecoderFallbackException) {
+			return new StreamReader(new MemoryStream(bytes), Encoding.GetEncoding(OpenTaiko.sEncType), detectEncodingFromByteOrderMarks: true);
+		}
+	}
+
 	public void tLoad(string boxdefFileName) {
-		StreamReader reader = new StreamReader(boxdefFileName, Encoding.GetEncoding(OpenTaiko.sEncType));
+		using StreamReader reader = OpenBoxDefReader(boxdefFileName);
 		string? str = null;
 		while ((str = reader.ReadLine()) != null) {
 			if (str.Length != 0) {

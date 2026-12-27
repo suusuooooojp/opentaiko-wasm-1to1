@@ -1306,6 +1306,34 @@ async function boot() {
       return max;
     }
 
+    function taikoAsiaEnsureUtf8BomBytes(bytes) {
+      if (!(bytes instanceof Uint8Array)) bytes = new Uint8Array(bytes || 0);
+      if (bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF) {
+        return bytes;
+      }
+      const out = new Uint8Array(bytes.length + 3);
+      out[0] = 0xEF;
+      out[1] = 0xBB;
+      out[2] = 0xBF;
+      out.set(bytes, 3);
+      return out;
+    }
+
+    function taikoAsiaDecodeTjaBytes(bytes) {
+      if (!(bytes instanceof Uint8Array)) bytes = new Uint8Array(bytes || 0);
+      const hasBom = bytes.length >= 3 && bytes[0] === 0xEF && bytes[1] === 0xBB && bytes[2] === 0xBF;
+      const body = hasBom ? bytes.subarray(3) : bytes;
+      try {
+        return new TextDecoder('utf-8', { fatal: true }).decode(body);
+      } catch {
+        try {
+          return new TextDecoder('shift_jis').decode(body);
+        } catch {
+          return new TextDecoder('utf-8').decode(body);
+        }
+      }
+    }
+
     function taikoAsiaBuildStubTja(song, ext) {
       const title = song.title || song.titleJa || song.id;
       const titleJa = song.titleJa || title;
@@ -1339,11 +1367,11 @@ async function boot() {
       if (added === 0) {
         lines.push('COURSE:Oni', 'LEVEL:5', '#START', '#END', '');
       }
-      return lines.join('\n') + '\n';
+      return '\uFEFF' + lines.join('\n') + '\n';
     }
 
     function taikoAsiaNormalizeTja(rawText, song, ext) {
-      let text = String(rawText || '').replace(/\r\n/g, '\n');
+      let text = String(rawText || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
       const waveLine = `WAVE:main.${ext}`;
       if (/^WAVE\s*:/im.test(text)) {
         text = text.replace(/^WAVE\s*:.*$/gim, waveLine);
@@ -1365,7 +1393,7 @@ async function boot() {
           text = text.replace(/^(TITLEJA\s*:.*)$/im, `$1\nSUBTITLEJA:${subVal}`);
         }
       }
-      return text;
+      return '\uFEFF' + text;
     }
 
     function taikoAsiaExtractShortId(filePath) {
@@ -1494,8 +1522,9 @@ async function boot() {
           if (!tjaOk) {
             const cachedTja = await taikoAsiaIdbGet(`taiko-asia:tja:${shortId}`);
             if (cachedTja) {
-              const bytes = cachedTja instanceof Uint8Array ? cachedTja : new Uint8Array(cachedTja);
-              if (bytes.byteLength > 0) {
+              const rawBytes = cachedTja instanceof Uint8Array ? cachedTja : new Uint8Array(cachedTja);
+              if (rawBytes.byteLength > 0) {
+                const bytes = taikoAsiaEnsureUtf8BomBytes(rawBytes);
                 taikoAsiaWriteToAllDirs(shortId, 'main.tja', bytes, tjaPath);
                 taikoAsiaHydratedCharts.add(shortId);
                 tjaOk = true;
@@ -1510,7 +1539,8 @@ async function boot() {
               await audioPromise;
               return false;
             }
-            const rawText = await r.text();
+            const rawBytes = new Uint8Array(await r.arrayBuffer());
+            const rawText = taikoAsiaDecodeTjaBytes(rawBytes);
             const normalized = taikoAsiaNormalizeTja(rawText, song, ext);
             const bytes = new TextEncoder().encode(normalized);
             taikoAsiaWriteToAllDirs(shortId, 'main.tja', bytes, tjaPath);
@@ -1554,13 +1584,12 @@ async function boot() {
 
       const genreRoot = `${dataRoot}/Songs/TA1 ジャンル別 (taiko.asia)`;
       const diffRoot = `${dataRoot}/Songs/TA2 難易度別 (taiko.asia)`;
+      const encoder = new TextEncoder();
       const writeBoxDef = (dir, title, backColor = '#1c2433', foreColor = '#ffffff') => {
         try {
           Module.FS.mkdirTree(dir);
-          Module.FS.writeFile(
-            `${dir}/box.def`,
-            `#TITLE:${title}\n#GENRE:${title}\n#FORECOLOR:${foreColor}\n#BACKCOLOR:${backColor}\n#BOXEXPLANATION1:taiko.asia オンライン楽曲\n`
-          );
+          const content = `\uFEFF#TITLE:${title}\n#GENRE:${title}\n#FORECOLOR:${foreColor}\n#BACKCOLOR:${backColor}\n#BOXEXPLANATION1:taiko.asia オンライン楽曲\n`;
+          Module.FS.writeFile(`${dir}/box.def`, encoder.encode(content));
         } catch {}
       };
 
@@ -1569,7 +1598,6 @@ async function boot() {
 
       const createdGenres = new Set();
       const createdStars = new Set();
-      const encoder = new TextEncoder();
       let count = 0;
 
       for (const song of songs) {
@@ -1666,6 +1694,104 @@ async function boot() {
       padHeld.clear();
     }
 
+    const songSearchBar = document.getElementById('song-search-bar');
+    const songSearchInput = document.getElementById('song-search-input');
+    const songSearchCount = document.getElementById('song-search-count');
+    const songSearchClear = document.getElementById('song-search-clear');
+    let lastSearchBarVisible = false;
+    let pendingSearchCountPoll = 0;
+
+    function isSongSearchFocused() {
+      return !!(songSearchInput && document.activeElement === songSearchInput);
+    }
+
+    function updateSongSearchClearBtn() {
+      if (!songSearchClear || !songSearchInput) return;
+      songSearchClear.classList.toggle('visible', songSearchInput.value.length > 0);
+    }
+
+    function updateSongSearchBarLayout(visible) {
+      if (!songSearchBar) return;
+      if (visible !== lastSearchBarVisible) {
+        songSearchBar.classList.toggle('visible', visible);
+        lastSearchBarVisible = visible;
+        if (!visible && isSongSearchFocused()) {
+          songSearchInput.blur();
+          canvas.focus();
+        }
+      }
+      if (!visible) return;
+      const rect = getRenderedGameRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+      const barH = Math.max(28, Math.round(rect.height * (66 / 1080)));
+      const headerTop = rect.top + rect.height * (27 / 1080);
+      const left = rect.left + rect.width * (430 / 1920);
+      const rightLimit = rect.left + rect.width * (1260 / 1920);
+      const width = Math.max(180, Math.min(rect.width * (620 / 1920), rightLimit - left));
+      songSearchBar.style.top = `${Math.round(headerTop)}px`;
+      songSearchBar.style.left = `${Math.round(left)}px`;
+      songSearchBar.style.height = `${barH}px`;
+      songSearchBar.style.width = `${Math.round(width)}px`;
+    }
+
+    function triggerNativeSongSearch(query) {
+      const q = String(query || '').trim();
+      if (!q) {
+        if (songSearchCount) {
+          songSearchCount.textContent = '';
+          songSearchCount.classList.remove('visible');
+        }
+        return;
+      }
+      if (typeof prog.SearchSongs === 'function') {
+        const res = prog.SearchSongs(q);
+        console.log(`[search] query="${q}" -> ${res}`);
+        pendingSearchCountPoll = 15;
+      }
+      if (songSearchInput) songSearchInput.blur();
+      canvas.focus();
+    }
+
+    if (songSearchBar && songSearchInput) {
+      songSearchBar.addEventListener('submit', (e) => {
+        e.preventDefault();
+        triggerNativeSongSearch(songSearchInput.value);
+      });
+      songSearchInput.addEventListener('input', () => {
+        updateSongSearchClearBtn();
+        if (!songSearchInput.value.trim() && songSearchCount) {
+          songSearchCount.textContent = '';
+          songSearchCount.classList.remove('visible');
+        }
+      });
+      songSearchInput.addEventListener('keydown', (e) => {
+        e.stopPropagation();
+        if (e.isComposing) return;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          songSearchInput.blur();
+          canvas.focus();
+        }
+      });
+      songSearchInput.addEventListener('keyup', (e) => {
+        e.stopPropagation();
+      });
+      songSearchInput.addEventListener('focus', () => {
+        releaseAllInputs();
+      });
+      if (songSearchClear) {
+        songSearchClear.addEventListener('click', () => {
+          songSearchInput.value = '';
+          updateSongSearchClearBtn();
+          if (songSearchCount) {
+            songSearchCount.textContent = '';
+            songSearchCount.classList.remove('visible');
+          }
+          songSearchInput.focus();
+        });
+      }
+    }
+
     function isModalOpen() {
       return !!(skinModal && skinModal.classList.contains('open'));
     }
@@ -1677,13 +1803,14 @@ async function boot() {
         }
         return;
       }
+      if (isSongSearchFocused()) return;
       if (PREVENT_CODES.has(e.code)) e.preventDefault();
       if (e.repeat) return; // Prevent OS key-repeat double hits
       heldKeys.add(e.code);
       prog.OnKeyEvent(e.code, true);
     });
     window.addEventListener('keyup', (e) => {
-      if (isModalOpen()) return;
+      if (isModalOpen() || isSongSearchFocused()) return;
       heldKeys.delete(e.code);
       prog.OnKeyEvent(e.code, false);
     });
@@ -1898,6 +2025,24 @@ async function boot() {
       const dt = (performance.now() - t0).toFixed(1);
       const fc = prog.GetFrameCount();
       const stage = prog.GetCurrentStage();
+      const stageName = (typeof prog.GetCurrentStageName === 'function') ? prog.GetCurrentStageName() : '';
+      const inSongSelect = stage === 'SongSelect'
+        || stageName === 'regular_song_select'
+        || stageName === 'training_song_select'
+        || stageName === 'ai_battle_song_select';
+      updateSongSearchBarLayout(inSongSelect);
+      if (pendingSearchCountPoll > 0 && typeof prog.GetLastSearchCount === 'function') {
+        const cntStr = prog.GetLastSearchCount();
+        if (cntStr !== '') {
+          pendingSearchCountPoll = 0;
+          if (songSearchCount) {
+            songSearchCount.textContent = `${cntStr}曲`;
+            songSearchCount.classList.add('visible');
+          }
+        } else {
+          pendingSearchCountPoll--;
+        }
+      }
       if (fc >= 1) hideLoadingOverlay();
       let bgText = '';
       if (streamer) {
@@ -1907,7 +2052,7 @@ async function boot() {
           bgText = ` | bg=${st.loadedFiles}/${st.totalFiles} (${pct}%)`;
         }
       }
-      if (statsEl) statsEl.textContent = `frame=${fc} stage=${stage}${bgText}`;
+      if (statsEl) statsEl.textContent = `frame=${fc} stage=${stage}${stageName ? `(${stageName})` : ''}${bgText}`;
       if (fc <= 5 || fc % 60 === 0 || stage !== lastStage) {
         console.log(`[frame] #${fc} stage=${stage} dt=${dt}ms`);
         lastStage = stage;
