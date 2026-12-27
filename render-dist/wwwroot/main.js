@@ -1161,6 +1161,45 @@ async function boot() {
           try { localStorage.setItem('opentaiko.defaultSavesMigrated.donchan_v1', '1'); } catch {}
         }
       } catch (e) { persistStats.lastError = String(e); }
+
+      // Restore taiko.asia downloaded songs into Songs/L3 Downloaded Songs/
+      try {
+        const indexRaw = await new Promise((resolve) => {
+          const tx = db.transaction(SAVES_STORE, 'readonly');
+          const req = tx.objectStore(SAVES_STORE).get('taiko-asia:index');
+          req.onsuccess = () => resolve(req.result || null);
+          req.onerror = () => resolve(null);
+        });
+        const items = Array.isArray(indexRaw) ? indexRaw : [];
+        let restoredSongs = 0;
+        for (const item of items) {
+          if (!item || !item.folder || !item.audioFile) continue;
+          const tjaKey = `taiko-asia:file:${item.folder}/main.tja`;
+          const audKey = `taiko-asia:file:${item.folder}/${item.audioFile}`;
+          const [tjaBuf, audBuf] = await new Promise((resolve) => {
+            const tx = db.transaction(SAVES_STORE, 'readonly');
+            const store = tx.objectStore(SAVES_STORE);
+            const r1 = store.get(tjaKey);
+            const r2 = store.get(audKey);
+            let v1 = null, v2 = null, done = 0;
+            const fin = () => { if (++done === 2) resolve([v1, v2]); };
+            r1.onsuccess = () => { v1 = r1.result || null; fin(); };
+            r1.onerror = fin;
+            r2.onsuccess = () => { v2 = r2.result || null; fin(); };
+            r2.onerror = fin;
+          });
+          if (!tjaBuf || !audBuf) continue;
+          const dir = `${dataRoot}/Songs/L3 Downloaded Songs/${item.folder}`;
+          try { Module.FS.mkdirTree(dir); } catch {}
+          Module.FS.writeFile(`${dir}/main.tja`, tjaBuf instanceof Uint8Array ? tjaBuf : new Uint8Array(tjaBuf));
+          Module.FS.writeFile(`${dir}/${item.audioFile}`, audBuf instanceof Uint8Array ? audBuf : new Uint8Array(audBuf));
+          restoredSongs++;
+        }
+        if (restoredSongs > 0) {
+          appendBootLog(`[taiko.asia] Restored ${restoredSongs} downloaded song(s)`, 'log-dim');
+          console.log(`[taiko.asia] Restored ${restoredSongs} downloaded song(s) from IndexedDB`);
+        }
+      } catch (e) { persistStats.lastError = String(e); }
     }
 
     async function flushPersistence(force = false) {
@@ -1204,6 +1243,473 @@ async function boot() {
     }
 
     await restorePersistentFiles();
+
+    function setupTaikoAsiaModal() {
+      const openBtn = document.getElementById('taiko-asia-btn');
+      const modal = document.getElementById('taiko-asia-modal');
+      const closeBtn = document.getElementById('ta-close-btn');
+      const searchInput = document.getElementById('ta-search');
+      const categorySel = document.getElementById('ta-category');
+      const savedOnlyCb = document.getElementById('ta-saved-only');
+      const countEl = document.getElementById('ta-count');
+      const listEl = document.getElementById('ta-list');
+      const previewAudio = document.getElementById('ta-preview-audio');
+      const previewToggle = document.getElementById('ta-preview-toggle');
+      const previewLabel = document.getElementById('ta-preview-label');
+      const previewVol = document.getElementById('ta-preview-vol');
+      const statusEl = document.getElementById('ta-status');
+      const reloadBtn = document.getElementById('ta-reload-btn');
+      if (!modal || !listEl || !previewAudio) return;
+
+      let songs = null;
+      let loadingSongs = false;
+      let filtered = [];
+      let renderLimit = 100;
+      let selectedId = null;
+      let downloadingId = null;
+      let pendingReload = false;
+      const savedMap = new Map(); // songId -> { id, folder, audioFile, title }
+
+      previewAudio.volume = Number(previewVol ? previewVol.value : 0.65);
+
+      function setTaStatus(msg, cls = '') {
+        if (!statusEl) return;
+        statusEl.textContent = msg;
+        statusEl.className = cls;
+      }
+
+      function stopPreview() {
+        try { previewAudio.pause(); } catch {}
+        if (previewToggle) previewToggle.textContent = '▶ 試聴';
+      }
+
+      function folderForSong(id) {
+        const shortId = String(id).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 24) || 'song';
+        return `taiko-asia-${shortId}`;
+      }
+
+      function rewriteTjaWave(tjaText, audioFile, song) {
+        let text = tjaText.replace(/^\uFEFF/, '');
+        const hasWave = /^WAVE\s*:/im.test(text);
+        if (hasWave) {
+          text = text.replace(/^WAVE\s*:.*$/im, `WAVE:${audioFile}`);
+        } else {
+          text = `WAVE:${audioFile}\n${text}`;
+        }
+        if (song.titleJa && !/^TITLEJA\s*:/im.test(text)) {
+          if (/^TITLE\s*:/im.test(text)) {
+            text = text.replace(/^(TITLE\s*:.*)$/im, `$1\nTITLEJA:${song.titleJa}`);
+          } else {
+            text = `TITLEJA:${song.titleJa}\n${text}`;
+          }
+        }
+        if (song.subtitleJa && !/^SUBTITLEJA\s*:/im.test(text)) {
+          if (/^SUBTITLE\s*:/im.test(text)) {
+            text = text.replace(/^(SUBTITLE\s*:.*)$/im, `$1\nSUBTITLEJA:${song.subtitleJa}`);
+          }
+        }
+        return text;
+      }
+
+      async function loadSavedIndex() {
+        const db = await openPersistDb();
+        if (!db) return;
+        try {
+          const items = await new Promise((resolve) => {
+            const tx = db.transaction(SAVES_STORE, 'readonly');
+            const req = tx.objectStore(SAVES_STORE).get('taiko-asia:index');
+            req.onsuccess = () => resolve(req.result || []);
+            req.onerror = () => resolve([]);
+          });
+          savedMap.clear();
+          if (Array.isArray(items)) {
+            for (const it of items) {
+              if (it && it.id && it.folder) savedMap.set(it.id, it);
+            }
+          }
+        } catch {}
+      }
+
+      async function saveIndexToDb() {
+        const db = await openPersistDb();
+        if (!db) return;
+        const arr = Array.from(savedMap.values());
+        await new Promise((resolve) => {
+          const tx = db.transaction(SAVES_STORE, 'readwrite');
+          tx.objectStore(SAVES_STORE).put(arr, 'taiko-asia:index');
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        });
+      }
+
+      async function fetchBytesWithProgress(url, label) {
+        const r = await fetch(url);
+        if (!r.ok) throw new Error(`${label} HTTP ${r.status}`);
+        const total = Number(r.headers.get('content-length') || 0);
+        if (!r.body) {
+          return new Uint8Array(await r.arrayBuffer());
+        }
+        const reader = r.body.getReader();
+        const chunks = [];
+        let got = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          got += value.byteLength;
+          if (total > 0) {
+            const pct = Math.min(100, Math.round((got / total) * 100));
+            setTaStatus(`${label} ダウンロード中... ${pct}% (${(got / 1048576).toFixed(2)} / ${(total / 1048576).toFixed(2)} MB)`);
+          } else {
+            setTaStatus(`${label} ダウンロード中... ${(got / 1048576).toFixed(2)} MB`);
+          }
+        }
+        const out = new Uint8Array(got);
+        let offset = 0;
+        for (const c of chunks) {
+          out.set(c, offset);
+          offset += c.byteLength;
+        }
+        return out;
+      }
+
+      function playPreview(song) {
+        const displayTitle = song.titleJa || song.title;
+        const ext = song.musicType || 'ogg';
+        const url = `/api/taiko-asia/songs/${encodeURIComponent(song.id)}/main.${encodeURIComponent(ext)}`;
+        selectedId = song.id;
+        if (previewLabel) previewLabel.textContent = `♪ ${displayTitle}`;
+        if (previewToggle) previewToggle.disabled = false;
+
+        // Re-highlight selected row
+        for (const el of listEl.querySelectorAll('.ta-row.selected')) {
+          el.classList.remove('selected');
+        }
+        const activeRow = listEl.querySelector(`.ta-row[data-id="${CSS.escape(song.id)}"]`);
+        if (activeRow) activeRow.classList.add('selected');
+
+        const startSec = Number(song.preview || 0);
+        const onMeta = () => {
+          previewAudio.removeEventListener('loadedmetadata', onMeta);
+          if (startSec > 0 && Number.isFinite(previewAudio.duration) && startSec < previewAudio.duration) {
+            try { previewAudio.currentTime = startSec; } catch {}
+          }
+        };
+        try { previewAudio.pause(); } catch {}
+        previewAudio.removeEventListener('loadedmetadata', onMeta);
+        previewAudio.addEventListener('loadedmetadata', onMeta);
+        previewAudio.src = url;
+        previewAudio.volume = Number(previewVol ? previewVol.value : 0.65);
+        previewAudio.play().then(() => {
+          if (previewToggle) previewToggle.textContent = '⏸ 停止';
+          setTaStatus(`♪ 試聴中: ${displayTitle}`);
+        }).catch((e) => {
+          if (previewToggle) previewToggle.textContent = '▶ 試聴';
+          setTaStatus(`試聴再生エラー: ${e && e.message || e}`, 'err');
+        });
+      }
+
+      async function downloadSong(song) {
+        if (downloadingId) return;
+        downloadingId = song.id;
+        stopPreview();
+        renderList();
+        const displayTitle = song.titleJa || song.title;
+        const ext = song.musicType || 'ogg';
+        const audioFile = `main.${ext}`;
+        const folder = folderForSong(song.id);
+        const baseUrl = `/api/taiko-asia/songs/${encodeURIComponent(song.id)}`;
+
+        try {
+          setTaStatus(`譜面を取得中: ${displayTitle}...`);
+          const tjaRes = await fetch(`${baseUrl}/main.tja`);
+          if (!tjaRes.ok) throw new Error(`main.tja HTTP ${tjaRes.status}`);
+          const rawTja = await tjaRes.text();
+          const fixedTja = rewriteTjaWave(rawTja, audioFile, song);
+          const tjaBytes = new TextEncoder().encode(fixedTja);
+
+          const audioBytes = await fetchBytesWithProgress(`${baseUrl}/${audioFile}`, '音源');
+
+          // Write into MEMFS right away
+          const dir = `${dataRoot}/Songs/L3 Downloaded Songs/${folder}`;
+          try { Module.FS.mkdirTree(dir); } catch {}
+          Module.FS.writeFile(`${dir}/main.tja`, tjaBytes);
+          Module.FS.writeFile(`${dir}/${audioFile}`, audioBytes);
+
+          // Persist in IndexedDB so it appears in L3 Downloaded Songs after reload
+          const db = await openPersistDb();
+          if (db) {
+            await new Promise((resolve, reject) => {
+              const tx = db.transaction(SAVES_STORE, 'readwrite');
+              const store = tx.objectStore(SAVES_STORE);
+              store.put(tjaBytes, `taiko-asia:file:${folder}/main.tja`);
+              store.put(audioBytes, `taiko-asia:file:${folder}/${audioFile}`);
+              tx.oncomplete = () => resolve(true);
+              tx.onerror = () => reject(tx.error || new Error('IndexedDB write failed'));
+            });
+          }
+
+          savedMap.set(song.id, {
+            id: song.id,
+            folder,
+            audioFile,
+            title: displayTitle,
+            savedAt: Date.now(),
+          });
+          await saveIndexToDb();
+
+          pendingReload = true;
+          if (reloadBtn) reloadBtn.classList.add('show');
+          setTaStatus(`✓ 保存完了: ${displayTitle}（「ダウンロード楽曲」に反映するには再読み込みしてください）`, 'ok');
+        } catch (e) {
+          setTaStatus(`ダウンロード失敗: ${e && e.message || e}`, 'err');
+        } finally {
+          downloadingId = null;
+          renderList();
+        }
+      }
+
+      async function deleteSong(song) {
+        const entry = savedMap.get(song.id);
+        if (!entry) return;
+        const db = await openPersistDb();
+        if (db) {
+          await new Promise((resolve) => {
+            const tx = db.transaction(SAVES_STORE, 'readwrite');
+            const store = tx.objectStore(SAVES_STORE);
+            store.delete(`taiko-asia:file:${entry.folder}/main.tja`);
+            store.delete(`taiko-asia:file:${entry.folder}/${entry.audioFile}`);
+            tx.oncomplete = () => resolve(true);
+            tx.onerror = () => resolve(false);
+          });
+        }
+        savedMap.delete(song.id);
+        await saveIndexToDb();
+        setTaStatus(`削除しました: ${song.titleJa || song.title}`);
+        applyFilter();
+      }
+
+      function formatBpm(s) {
+        const a = Math.round(s.bpmMin || 0);
+        const b = Math.round(s.bpmMax || 0);
+        if (!a && !b) return '';
+        return a === b ? `BPM ${a}` : `BPM ${a}-${b}`;
+      }
+
+      function renderList() {
+        listEl.textContent = '';
+        if (!songs) return;
+        const show = filtered.slice(0, renderLimit);
+        const frag = document.createDocumentFragment();
+        const diffMeta = [
+          ['easy', '易'],
+          ['normal', '普'],
+          ['hard', '難'],
+          ['oni', '鬼'],
+          ['ura', '裏'],
+        ];
+
+        for (const s of show) {
+          const row = document.createElement('div');
+          row.className = 'ta-row' + (s.id === selectedId ? ' selected' : '');
+          row.dataset.id = s.id;
+
+          const meta = document.createElement('div');
+          meta.className = 'ta-meta';
+
+          const titleEl = document.createElement('div');
+          titleEl.className = 'ta-title';
+          titleEl.textContent = s.titleJa || s.title;
+          meta.appendChild(titleEl);
+
+          const subText = s.subtitleJa || s.subtitle || (s.titleJa && s.title !== s.titleJa ? s.title : '');
+          if (subText) {
+            const subEl = document.createElement('div');
+            subEl.className = 'ta-sub';
+            subEl.textContent = subText;
+            meta.appendChild(subEl);
+          }
+
+          const badges = document.createElement('div');
+          badges.className = 'ta-badges';
+          if (s.category) {
+            const b = document.createElement('span');
+            b.className = 'ta-badge';
+            b.textContent = s.category;
+            badges.appendChild(b);
+          }
+          const bpmStr = formatBpm(s);
+          if (bpmStr) {
+            const b = document.createElement('span');
+            b.className = 'ta-badge';
+            b.textContent = bpmStr;
+            badges.appendChild(b);
+          }
+          for (const [k, label] of diffMeta) {
+            const c = s.courses && s.courses[k];
+            if (c && c.stars) {
+              const b = document.createElement('span');
+              b.className = `ta-badge ${k}`;
+              b.textContent = `${label}★${c.stars}`;
+              badges.appendChild(b);
+            }
+          }
+          meta.appendChild(badges);
+
+          const actions = document.createElement('div');
+          actions.className = 'ta-actions';
+          const isSaved = savedMap.has(s.id);
+          const isBusy = downloadingId === s.id;
+
+          const playBtn = document.createElement('button');
+          playBtn.type = 'button';
+          playBtn.className = 'ta-btn ' + (isSaved ? 'saved' : 'play');
+          playBtn.disabled = Boolean(downloadingId);
+          playBtn.textContent = isBusy ? '取得中...' : (isSaved ? '✓ 保存済み' : 'プレイ');
+          playBtn.addEventListener('click', (ev) => {
+            ev.stopPropagation();
+            downloadSong(s);
+          });
+          actions.appendChild(playBtn);
+
+          if (isSaved) {
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'ta-btn del';
+            delBtn.title = '削除';
+            delBtn.textContent = '🗑';
+            delBtn.addEventListener('click', (ev) => {
+              ev.stopPropagation();
+              deleteSong(s);
+            });
+            actions.appendChild(delBtn);
+          }
+
+          row.appendChild(meta);
+          row.appendChild(actions);
+          row.addEventListener('click', () => playPreview(s));
+          frag.appendChild(row);
+        }
+
+        if (filtered.length > renderLimit) {
+          const moreBtn = document.createElement('button');
+          moreBtn.id = 'ta-more-btn';
+          moreBtn.type = 'button';
+          moreBtn.textContent = `さらに表示（残り ${filtered.length - renderLimit} 曲）`;
+          moreBtn.addEventListener('click', () => {
+            renderLimit += 100;
+            renderList();
+          });
+          frag.appendChild(moreBtn);
+        }
+
+        listEl.appendChild(frag);
+        if (countEl) {
+          countEl.textContent = `${filtered.length} / ${songs.length} 曲（保存済み: ${savedMap.size} 曲）`;
+        }
+      }
+
+      function applyFilter() {
+        if (!songs) return;
+        const q = (searchInput ? searchInput.value : '').trim().toLowerCase();
+        const cat = categorySel ? categorySel.value : '';
+        const savedOnly = Boolean(savedOnlyCb && savedOnlyCb.checked);
+        renderLimit = 100;
+        filtered = songs.filter((s) => {
+          if (savedOnly && !savedMap.has(s.id)) return false;
+          if (cat && s.category !== cat) return false;
+          if (!q) return true;
+          const hay = `${s.titleJa} ${s.title} ${s.subtitleJa} ${s.subtitle} ${s.category}`.toLowerCase();
+          return hay.includes(q);
+        });
+        renderList();
+      }
+
+      async function ensureSongsLoaded() {
+        if (songs || loadingSongs) return;
+        loadingSongs = true;
+        if (countEl) countEl.textContent = 'taiko.asia から曲一覧を取得中...';
+        try {
+          await loadSavedIndex();
+          const r = await fetch('/api/taiko-asia/songs');
+          if (!r.ok) throw new Error(`HTTP ${r.status}`);
+          songs = await r.json();
+          // Populate category dropdown
+          const cats = Array.from(new Set(songs.map((s) => s.category).filter(Boolean))).sort();
+          if (categorySel) {
+            for (const c of cats) {
+              const opt = document.createElement('option');
+              opt.value = c;
+              opt.textContent = c;
+              categorySel.appendChild(opt);
+            }
+          }
+          applyFilter();
+        } catch (e) {
+          if (countEl) countEl.textContent = '取得に失敗しました';
+          setTaStatus(`曲一覧の取得エラー: ${e && e.message || e}`, 'err');
+        } finally {
+          loadingSongs = false;
+        }
+      }
+
+      function openModal() {
+        releaseAllInputs();
+        modal.classList.add('open');
+        ensureSongsLoaded();
+      }
+
+      function closeModal() {
+        stopPreview();
+        modal.classList.remove('open');
+      }
+
+      globalThis.__opentaikoTaikoAsiaOpen = openModal;
+      globalThis.__opentaikoTaikoAsiaClose = closeModal;
+
+      if (openBtn) openBtn.addEventListener('click', openModal);
+      if (closeBtn) closeBtn.addEventListener('click', closeModal);
+      modal.addEventListener('click', (ev) => {
+        if (ev.target === modal) closeModal();
+      });
+      if (searchInput) {
+        let timer = null;
+        searchInput.addEventListener('input', () => {
+          clearTimeout(timer);
+          timer = setTimeout(applyFilter, 120);
+        });
+      }
+      if (categorySel) categorySel.addEventListener('change', applyFilter);
+      if (savedOnlyCb) savedOnlyCb.addEventListener('change', applyFilter);
+      if (previewVol) {
+        previewVol.addEventListener('input', () => {
+          previewAudio.volume = Number(previewVol.value);
+        });
+      }
+      if (previewToggle) {
+        previewToggle.addEventListener('click', () => {
+          if (!previewAudio.src) return;
+          if (previewAudio.paused) {
+            previewAudio.play().then(() => { previewToggle.textContent = '⏸ 停止'; }).catch(() => {});
+          } else {
+            stopPreview();
+          }
+        });
+      }
+      previewAudio.addEventListener('ended', () => {
+        if (previewToggle) previewToggle.textContent = '▶ 試聴';
+      });
+      if (reloadBtn) {
+        reloadBtn.addEventListener('click', () => {
+          stopPreview();
+          location.reload();
+        });
+      }
+      // Show reload button if user saved a song
+      if (pendingReload && reloadBtn) reloadBtn.classList.add('show');
+    }
+
+    setupTaikoAsiaModal();
 
     setStatus('Initializing OpenTaiko WebGL2 engine...');
     appendBootLog('[gl] Initializing WebGL2 + Lua + Web Audio engine...', 'log-dim');
@@ -1251,13 +1757,19 @@ async function boot() {
     }
 
     function isModalOpen() {
-      return skinModal && skinModal.classList.contains('open');
+      const taModal = document.getElementById('taiko-asia-modal');
+      return (skinModal && skinModal.classList.contains('open')) || (taModal && taModal.classList.contains('open'));
     }
 
     window.addEventListener('keydown', (e) => {
       if (isModalOpen()) {
-        if (e.code === 'Escape' && skinCancelBtn && !skinCancelBtn.disabled) {
-          skinCancelBtn.click();
+        if (e.code === 'Escape') {
+          const taModal = document.getElementById('taiko-asia-modal');
+          if (taModal && taModal.classList.contains('open') && globalThis.__opentaikoTaikoAsiaClose) {
+            globalThis.__opentaikoTaikoAsiaClose();
+          } else if (skinCancelBtn && !skinCancelBtn.disabled) {
+            skinCancelBtn.click();
+          }
         }
         return;
       }
@@ -1440,6 +1952,7 @@ async function boot() {
       flushPersistence: () => flushPersistence(true),
       getConnectedGamepads: () => Array.from(connectedGamepads),
       openSkinUploadModal: () => globalThis.__opentaikoSkinUpload && globalThis.__opentaikoSkinUpload(),
+      openTaikoAsiaModal: () => globalThis.__opentaikoTaikoAsiaOpen && globalThis.__opentaikoTaikoAsiaOpen(),
       getDefaultSkin: () => DEFAULT_SKIN_NAME,
       getActiveSkin: () => activeSkinName,
       getAvailableSkins: () => [...availableSkins],

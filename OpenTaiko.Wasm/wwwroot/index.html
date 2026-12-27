@@ -198,6 +198,267 @@
     }
     .ok { color: #5ef29d; }
     .err { color: #ff6b6b; }
+
+    /* taiko.asia floating trigger */
+    #taiko-asia-btn {
+      position: absolute;
+      top: max(10px, env(safe-area-inset-top));
+      right: max(10px, env(safe-area-inset-right));
+      z-index: 20;
+      padding: 6px 12px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 138, 101, 0.6);
+      background: rgba(20, 20, 26, 0.78);
+      color: #ffe0d1;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+    #taiko-asia-btn:hover {
+      background: rgba(255, 90, 61, 0.85);
+      color: #fff;
+    }
+    #taiko-asia-btn:active { transform: scale(0.96); }
+
+    /* taiko.asia song browser modal */
+    #taiko-asia-modal {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(0, 0, 0, 0.84);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    #taiko-asia-modal.open { display: flex; }
+    #taiko-asia-dialog {
+      width: min(760px, 96vw);
+      max-height: 88dvh;
+      display: flex;
+      flex-direction: column;
+      background: #14141a;
+      border: 1px solid #3a3a4a;
+      border-radius: 12px;
+      color: #f2f2f7;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.75);
+      overflow: hidden;
+    }
+    .ta-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 18px;
+      border-bottom: 1px solid #282834;
+      background: #191922;
+    }
+    .ta-header h2 {
+      font-size: 16px;
+      font-weight: 700;
+      color: #ffab91;
+    }
+    .ta-close {
+      border: 1px solid #3c3c4a;
+      background: #252530;
+      color: #fff;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .ta-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 10px 14px;
+      border-bottom: 1px solid #252532;
+      background: #16161d;
+    }
+    #ta-search {
+      flex: 1 1 220px;
+      padding: 8px 11px;
+      border-radius: 6px;
+      border: 1px solid #3a3a4a;
+      background: #0f0f14;
+      color: #fff;
+      font-size: 13px;
+    }
+    #ta-category {
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid #3a3a4a;
+      background: #0f0f14;
+      color: #fff;
+      font-size: 13px;
+      max-width: 190px;
+    }
+    .ta-saved-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      color: #d0d0dc;
+      cursor: pointer;
+      user-select: none;
+      padding: 0 4px;
+    }
+    #ta-count {
+      padding: 6px 14px;
+      font-size: 11px;
+      color: #9a9aac;
+      border-bottom: 1px solid #20202b;
+    }
+    #ta-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px 10px;
+    }
+    .ta-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      margin-bottom: 5px;
+      border-radius: 8px;
+      border: 1px solid #262633;
+      background: #1b1b24;
+      cursor: pointer;
+      transition: background 0.12s ease, border-color 0.12s ease;
+    }
+    .ta-row:hover { background: #232331; border-color: #46465c; }
+    .ta-row.selected { background: #2a2024; border-color: #ff7043; }
+    .ta-meta { flex: 1; min-width: 0; }
+    .ta-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #fff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ta-sub {
+      font-size: 11px;
+      color: #a4a4b8;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+    .ta-badges {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 4px;
+      font-size: 10px;
+    }
+    .ta-badge {
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #282838;
+      color: #d6d6e6;
+    }
+    .ta-badge.easy { background: #2c4a2e; color: #a5d6a7; }
+    .ta-badge.normal { background: #263f54; color: #90caf9; }
+    .ta-badge.hard { background: #4a3a1e; color: #ffe082; }
+    .ta-badge.oni { background: #4a232b; color: #ef9a9a; }
+    .ta-badge.ura { background: #3b2452; color: #ce93d8; }
+    .ta-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+    .ta-btn {
+      padding: 6px 11px;
+      border-radius: 6px;
+      border: 1px solid #44445a;
+      background: #2a2a38;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .ta-btn.play {
+      background: #d84315;
+      border-color: #ff7043;
+    }
+    .ta-btn.saved {
+      background: #1b5e20;
+      border-color: #4caf50;
+    }
+    .ta-btn.del {
+      background: #3a1f24;
+      border-color: #7c3540;
+      padding: 6px 8px;
+    }
+    .ta-btn:disabled { opacity: 0.5; cursor: default; }
+    #ta-more-btn {
+      display: block;
+      width: 100%;
+      margin: 6px 0 2px;
+      padding: 8px;
+      border-radius: 6px;
+      border: 1px solid #38384a;
+      background: #1f1f2a;
+      color: #d6d6e6;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .ta-footer {
+      padding: 10px 14px;
+      border-top: 1px solid #282834;
+      background: #191922;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .ta-preview-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: #d0d0e0;
+    }
+    #ta-preview-label {
+      flex: 1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    #ta-preview-vol { width: 90px; }
+    .ta-status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    #ta-status {
+      font-size: 12px;
+      font-family: 'Consolas', monospace;
+      color: #9ecbff;
+      flex: 1;
+      min-width: 180px;
+    }
+    #ta-status.ok { color: #5ef29d; }
+    #ta-status.err { color: #ff6b6b; }
+    #ta-reload-btn {
+      display: none;
+      padding: 7px 14px;
+      border-radius: 6px;
+      border: 1px solid #4caf50;
+      background: #2e7d32;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    #ta-reload-btn.show { display: inline-block; }
   </style>
 </head>
 <body>
@@ -214,7 +475,41 @@
         <div id="boot-progress-line">Booting...</div>
       </div>
       <canvas id="canvas" width="1280" height="720" tabindex="0"></canvas>
+      <button id="taiko-asia-btn" type="button" title="taiko.asia から曲を取得・試聴・保存">♪ taiko.asia</button>
     </div>
+  </div>
+
+  <div id="taiko-asia-modal" role="dialog" aria-modal="true" aria-labelledby="taiko-asia-title">
+    <div id="taiko-asia-dialog">
+      <div class="ta-header">
+        <h2 id="taiko-asia-title">taiko.asia 曲取得・試聴</h2>
+        <button type="button" class="ta-close" id="ta-close-btn">閉じる</button>
+      </div>
+      <div class="ta-controls">
+        <input id="ta-search" type="search" placeholder="曲名・サブタイトルで検索..." autocomplete="off" />
+        <select id="ta-category">
+          <option value="">すべてのジャンル</option>
+        </select>
+        <label class="ta-saved-toggle">
+          <input id="ta-saved-only" type="checkbox" />
+          保存済みのみ
+        </label>
+      </div>
+      <div id="ta-count">曲一覧を読み込み中...</div>
+      <div id="ta-list"></div>
+      <div class="ta-footer">
+        <div class="ta-preview-bar">
+          <button type="button" class="ta-btn" id="ta-preview-toggle" disabled>▶ 試聴</button>
+          <span id="ta-preview-label">曲を選択すると試聴できます</span>
+          <input id="ta-preview-vol" type="range" min="0" max="1" step="0.05" value="0.65" title="試聴音量" />
+        </div>
+        <div class="ta-status-row">
+          <span id="ta-status">曲を選択するとプレビュー再生、「プレイ」で譜面と音源を保存します</span>
+          <button type="button" id="ta-reload-btn">今すぐ反映して再読み込み</button>
+        </div>
+      </div>
+    </div>
+    <audio id="ta-preview-audio" preload="none"></audio>
   </div>
 
   <div id="skin-upload-modal" role="dialog" aria-modal="true" aria-labelledby="skin-upload-title">

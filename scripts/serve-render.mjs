@@ -46,6 +46,125 @@ function safeResolve(base, rel) {
   return full;
 }
 
+const TAIKO_ASIA_ORIGIN = 'https://taiko.asia';
+const TAIKO_ASIA_UA = 'Mozilla/5.0 (compatible; OpenTaikoWasm/1.0)';
+const TAIKO_ASIA_CACHE_TTL_MS = 60 * 60 * 1000;
+let taikoAsiaSongsCache = null;
+let taikoAsiaSongsCacheAt = 0;
+let taikoAsiaSongsInFlight = null;
+
+async function fetchTaikoAsiaSongsCompact() {
+  const now = Date.now();
+  if (taikoAsiaSongsCache && (now - taikoAsiaSongsCacheAt) < TAIKO_ASIA_CACHE_TTL_MS) {
+    return taikoAsiaSongsCache;
+  }
+  if (taikoAsiaSongsInFlight) return taikoAsiaSongsInFlight;
+  taikoAsiaSongsInFlight = (async () => {
+    const r = await fetch(`${TAIKO_ASIA_ORIGIN}/api/songs`, {
+      headers: { 'User-Agent': TAIKO_ASIA_UA, 'Accept': 'application/json' },
+    });
+    if (!r.ok) throw new Error(`taiko.asia /api/songs HTTP ${r.status}`);
+    const raw = await r.json();
+    const list = Array.isArray(raw) ? raw.map((s) => ({
+      id: String(s.id || ''),
+      title: String(s.title || ''),
+      titleJa: String((s.title_lang && s.title_lang.ja) || (s.ai_title_lang && s.ai_title_lang.ja) || ''),
+      subtitle: String(s.subtitle || ''),
+      subtitleJa: String((s.subtitle_lang && s.subtitle_lang.ja) || (s.ai_subtitle_lang && s.ai_subtitle_lang.ja) || ''),
+      category: String(s.category || (Array.isArray(s.categories) && s.categories[0]) || 'Other'),
+      bpmMin: Number(s.bpm_min || 0),
+      bpmMax: Number(s.bpm_max || 0),
+      musicType: String(s.music_type || 'ogg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'ogg',
+      preview: typeof s.preview === 'number' && Number.isFinite(s.preview) ? s.preview : 0,
+      courses: s.courses || {},
+    })).filter((s) => s.id && (s.titleJa || s.title)) : [];
+    const payload = Buffer.from(JSON.stringify(list), 'utf-8');
+    taikoAsiaSongsCache = payload;
+    taikoAsiaSongsCacheAt = Date.now();
+    return payload;
+  })();
+  try {
+    return await taikoAsiaSongsInFlight;
+  } finally {
+    taikoAsiaSongsInFlight = null;
+  }
+}
+
+async function handleTaikoAsiaProxy(req, res, pathname) {
+  const coopHeaders = {
+    'Cross-Origin-Opener-Policy': 'same-origin',
+    'Cross-Origin-Embedder-Policy': 'require-corp',
+    'Cross-Origin-Resource-Policy': 'same-origin',
+  };
+
+  if (pathname === '/api/taiko-asia/songs') {
+    try {
+      const payload = await fetchTaikoAsiaSongsCompact();
+      res.writeHead(200, {
+        ...coopHeaders,
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Length': String(payload.length),
+        'Cache-Control': 'public, max-age=1800',
+      });
+      if (req.method === 'HEAD') res.end();
+      else res.end(payload);
+    } catch (e) {
+      res.writeHead(502, { ...coopHeaders, 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: String(e && e.message || e) }));
+    }
+    return;
+  }
+
+  const m = /^\/api\/taiko-asia\/songs\/([A-Za-z0-9_-]{1,200})\/main\.(tja|ogg|mp3|wav|m4a|flac)$/i.exec(pathname);
+  if (!m) {
+    res.writeHead(404, { ...coopHeaders, 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('Not found');
+    return;
+  }
+  const id = m[1];
+  const ext = m[2].toLowerCase();
+  const upstreamUrl = `${TAIKO_ASIA_ORIGIN}/songs/${encodeURIComponent(id)}/main.${ext}`;
+  const fwdHeaders = { 'User-Agent': TAIKO_ASIA_UA };
+  if (req.headers.range) fwdHeaders['Range'] = req.headers.range;
+
+  try {
+    const upstream = await fetch(upstreamUrl, {
+      method: req.method === 'HEAD' ? 'HEAD' : 'GET',
+      headers: fwdHeaders,
+    });
+    const outHeaders = {
+      ...coopHeaders,
+      'Content-Type': upstream.headers.get('content-type') || MIME[`.${ext}`] || 'application/octet-stream',
+      'Accept-Ranges': upstream.headers.get('accept-ranges') || 'bytes',
+      'Cache-Control': 'public, max-age=86400',
+    };
+    const cl = upstream.headers.get('content-length');
+    const cr = upstream.headers.get('content-range');
+    if (cl) outHeaders['Content-Length'] = cl;
+    if (cr) outHeaders['Content-Range'] = cr;
+    res.writeHead(upstream.status, outHeaders);
+    if (req.method === 'HEAD' || !upstream.body) {
+      res.end();
+      return;
+    }
+    const reader = upstream.body.getReader();
+    req.on('close', () => { try { reader.cancel(); } catch {} });
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!res.write(value)) {
+        await new Promise((resolve) => res.once('drain', resolve));
+      }
+    }
+    res.end();
+  } catch (e) {
+    if (!res.headersSent) {
+      res.writeHead(502, { ...coopHeaders, 'Content-Type': 'text/plain; charset=utf-8' });
+    }
+    res.end(`Upstream error: ${e && e.message || e}`);
+  }
+}
+
 const server = http.createServer((req, res) => {
   const rawUrl = req.url || '/';
   const pathname = decodeURIComponent(rawUrl.split('?')[0]);
@@ -53,6 +172,11 @@ const server = http.createServer((req, res) => {
   if (pathname === '/healthz') {
     res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('ok');
+    return;
+  }
+
+  if (pathname.startsWith('/api/taiko-asia/')) {
+    handleTaikoAsiaProxy(req, res, pathname);
     return;
   }
 
