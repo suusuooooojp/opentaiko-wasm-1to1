@@ -169,6 +169,42 @@ public static partial class Program {
 				}
 			};
 
+			// Hook on-demand chart & preview audio downloads (taiko.asia native song integration).
+			global::OpenTaiko.WasmHooks.EnsurePreviewAudioAsync = async (audioPath) => {
+				try {
+					return await TaikoAsiaEnsureAudio(audioPath);
+				} catch (Exception ex) {
+					Console.Error.WriteLine($"[OpenTaiko.Wasm] __taikoAsiaEnsureAudio error: {ex.Message}");
+					return false;
+				}
+			};
+			global::OpenTaiko.WasmHooks.EnsureChartReadyAsync = async (tjaPath) => {
+				try {
+					return await TaikoAsiaEnsureSong(tjaPath);
+				} catch (Exception ex) {
+					Console.Error.WriteLine($"[OpenTaiko.Wasm] __taikoAsiaEnsureSong error: {ex.Message}");
+					return false;
+				}
+			};
+
+			// Hook on-demand chart & preview audio downloads (taiko.asia native song integration).
+			global::OpenTaiko.WasmHooks.EnsurePreviewAudioAsync = async (audioPath) => {
+				try {
+					return await TaikoAsiaEnsureAudio(audioPath);
+				} catch (Exception ex) {
+					Console.Error.WriteLine($"[OpenTaiko.Wasm] __taikoAsiaEnsureAudio error: {ex.Message}");
+					return false;
+				}
+			};
+			global::OpenTaiko.WasmHooks.EnsureChartReadyAsync = async (tjaPath) => {
+				try {
+					return await TaikoAsiaEnsureSong(tjaPath);
+				} catch (Exception ex) {
+					Console.Error.WriteLine($"[OpenTaiko.Wasm] __taikoAsiaEnsureSong error: {ex.Message}");
+					return false;
+				}
+			};
+
 			// Create WebGL2 context.
 			Console.WriteLine("[OpenTaiko.Wasm] Step 1: Creating WasmGLContext...");
 			_glContext = new WasmGLContext("#canvas");
@@ -271,6 +307,25 @@ public static partial class Program {
 
 	[JSImport("globalThis.__opentaikoSkinUpload")]
 	internal static partial void OpenSkinUploadModal();
+
+	[JSImport("globalThis.__taikoAsiaEnsureAudio")]
+	internal static partial Task<bool> TaikoAsiaEnsureAudio(string audioPath);
+
+	[JSImport("globalThis.__taikoAsiaEnsureSong")]
+	internal static partial Task<bool> TaikoAsiaEnsureSong(string tjaPath);
+
+	[JSExport]
+	public static string RescanSongs() {
+		try {
+			var sm = global::OpenTaiko.OpenTaiko.SongManager;
+			if (sm == null) return "ERR:NOT_INITIALIZED";
+			sm.UpdateDownloadBox();
+			return "OK";
+		} catch (Exception ex) {
+			Console.Error.WriteLine($"[OpenTaiko.Wasm] RescanSongs failed: {ex}");
+			return $"ERR:{ex.GetType().Name}:{ex.Message}";
+		}
+	}
 
 	[JSExport]
 	public static string RefreshAndSelectSkin(string skinName) {

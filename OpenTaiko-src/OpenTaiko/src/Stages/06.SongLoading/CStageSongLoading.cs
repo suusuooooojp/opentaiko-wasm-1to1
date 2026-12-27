@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using FDK;
 
 namespace OpenTaiko;
@@ -356,6 +356,21 @@ internal class CStageSongLoading : CStage {
 								captured[i] = tci.BuildCtja(capturedDiffs[i]);
 							}
 						}, cts.Token);
+					} else if (OperatingSystem.IsBrowser() && WasmHooks.EnsureChartReadyAsync != null) {
+						// Single-threaded WASM: await on-demand chart/audio download directly without Task.Run.
+						(int, int)? watchedSheet = OpenTaiko.ReplayWatchArmed ? OpenTaiko.PendingReplay?.replay.SessionSheet : null;
+						var capturedStr = str;
+						var capturedDiffs = chosenDiffs;
+						async Task LoadAfterDownloadAsync() {
+							await WasmHooks.EnsureChartReadyAsync!(capturedStr);
+							cts.Token.ThrowIfCancellationRequested();
+							for (int i = 0; i < playerCount; i++) {
+								cts.Token.ThrowIfCancellationRequested();
+								captured[i] = new CTja(capturedStr, compat, (Difficulty)capturedDiffs[i], i, loadChart: true,
+									sessionSheet: i == 0 ? watchedSheet : null);
+							}
+						}
+						_dtxLoadTask = LoadAfterDownloadAsync();
 					} else {
 						// a watched replay loads the sheet of its recorded session
 						(int, int)? watchedSheet = OpenTaiko.ReplayWatchArmed ? OpenTaiko.PendingReplay?.replay.SessionSheet : null;

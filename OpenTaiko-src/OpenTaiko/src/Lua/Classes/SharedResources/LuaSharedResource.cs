@@ -1,4 +1,4 @@
-﻿using FDK;
+using FDK;
 using NLua;
 
 namespace OpenTaiko {
@@ -237,8 +237,28 @@ namespace OpenTaiko {
 			=> SetSharedSoundGeneric(key, path, onCreate.AsAction<LuaSound>(), (path) => _luaSoundFunc.CreateSoundFromAbsolutePath(path, ESoundGroup.SongPlayback, autoDispose: false));
 		public void SetSharedVoiceUsingAbsolutePath(string key, string path, LuaFunction? onCreate = null)
 			=> SetSharedSoundGeneric(key, path, onCreate.AsAction<LuaSound>(), (path) => _luaSoundFunc.CreateSoundFromAbsolutePath(path, ESoundGroup.Voice, autoDispose: false));
-		public void SetSharedPreviewUsingAbsolutePath(string key, string path, LuaFunction? onCreate = null)
-			=> SetSharedSoundGeneric(key, path, onCreate.AsAction<LuaSound>(), (path) => _luaSoundFunc.CreateSoundFromAbsolutePath(path, ESoundGroup.SongPreview, autoDispose: false));
+		private int _previewFetchSeq;
+
+		public void SetSharedPreviewUsingAbsolutePath(string key, string path, LuaFunction? onCreate = null) {
+			int seq = System.Threading.Interlocked.Increment(ref _previewFetchSeq);
+			if (OperatingSystem.IsBrowser() && !string.IsNullOrEmpty(path) && !System.IO.File.Exists(path) && WasmHooks.EnsurePreviewAudioAsync != null) {
+				var onCreateAction = onCreate.AsAction<LuaSound>();
+				_ = LoadPreviewAfterDownloadAsync(key, path, onCreateAction, seq);
+				return;
+			}
+			SetSharedSoundGeneric(key, path, onCreate.AsAction<LuaSound>(), (p) => _luaSoundFunc.CreateSoundFromAbsolutePath(p, ESoundGroup.SongPreview, autoDispose: false));
+		}
+
+		private async Task LoadPreviewAfterDownloadAsync(string key, string path, Action<LuaSound>? onCreate, int seq) {
+			try {
+				bool ok = await WasmHooks.EnsurePreviewAudioAsync!(path);
+				if (!ok || seq != System.Threading.Volatile.Read(ref _previewFetchSeq)) return;
+				if (!System.IO.File.Exists(path)) return;
+				SetSharedSoundGeneric(key, path, onCreate, (p) => _luaSoundFunc.CreateSoundFromAbsolutePath(p, ESoundGroup.SongPreview, autoDispose: false));
+			} catch (Exception ex) {
+				System.Diagnostics.Trace.TraceWarning("[SharedResource] preview download failed: " + ex.Message);
+			}
+		}
 
 	}
 }
