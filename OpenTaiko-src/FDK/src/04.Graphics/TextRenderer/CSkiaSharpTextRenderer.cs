@@ -243,7 +243,8 @@ internal class CSkiaSharpTextRenderer : ITextRenderer {
 				lineWidth += Width(shaped[t]);
 			}
 			int width = (int)Math.Ceiling(lineWidth) + 50;
-			int height = (int)Math.Ceiling(paint.FontMetrics.Descent - paint.FontMetrics.Ascent) + 50;
+			float topExtent = Math.Min(paint.FontMetrics.Ascent, paint.FontMetrics.Top);
+			int height = (int)Math.Ceiling(paint.FontMetrics.Descent - topExtent) + 50;
 
 			//少し大きめにとる(定数じゃない方法を考えましょう)
 			SKBitmap bitmap = new SKBitmap(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
@@ -257,7 +258,7 @@ internal class CSkiaSharpTextRenderer : ITextRenderer {
 				SStringToken tok = tokens[i][t];
 				// the token's shaped segments (one unless the font lacks some characters or the script changes)
 				var segments = shaped[t];
-				float baseline = -paint.FontMetrics.Ascent + 25;
+				float baseline = -topExtent + 25;
 				int token_width = (int)Math.Ceiling(Width(segments));
 
 				if (drawMode.HasFlag(CFontRenderer.DrawMode.Edge) || tok.UseOutline) {
@@ -375,13 +376,14 @@ internal class CSkiaSharpTextRenderer : ITextRenderer {
 		// the glyph's own typeface when the font lacks it; the line metrics stay the font's, so every glyph shares a baseline
 		var segments = this.Shape(glyph, CTextShaper.Options.Current);
 		var fm = paint.FontMetrics;
+		float topExtent = Math.Min(fm.Ascent, fm.Top);
 		int width = (int)Math.Ceiling(Width(segments)) + 2 * margin;
-		int height = (int)Math.Ceiling(fm.Descent - fm.Ascent) + margin;
+		int height = (int)Math.Ceiling(fm.Descent - topExtent) + margin;
 		// Skia rasterises premultiplied; the straight-alpha copy below is what the GL upload wants
 		using var premul = new SKBitmap(width, height, SKColorType.Rgba8888, SKAlphaType.Premul);
 		using (var canvas = new SKCanvas(premul)) {
 			canvas.Clear(SKColors.Transparent);   // new bitmaps hold stale memory
-			float baseline = -fm.Ascent;
+			float baseline = -topExtent;
 			if (edgeOnly) {
 				// stroking the text through a stroke-style paint is the same outline stroke as extracting the
 				// glyph path and stroking that, at a fraction of the cost (measured 16x)

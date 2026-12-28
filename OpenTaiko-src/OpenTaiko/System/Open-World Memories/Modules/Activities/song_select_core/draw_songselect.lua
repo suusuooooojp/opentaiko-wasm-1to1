@@ -35,6 +35,7 @@ local SONGBAR_LABEL_X_OFFSET      = List.label_x_offset
 local FAV_ICON_X, FAV_ICON_Y      = List.fav_icon_x, List.fav_icon_y
 -- random bar rainbow: RAINBOW_STEPS hues made once, one pass per RAINBOW_MS
 local BACK_BAR_COLOR = COLOR:CreateColorFromHex(Colors.back_bar)
+local SEARCH_BAR_COLOR = COLOR:CreateColorFromHex("ff9f1c")
 -- song info tint for a BLURRED song
 local BLURRED_INFO_TINT = COLOR:CreateColorFromHex(Colors.blurred_info)
 local RAINBOW_MS     = ListAnim.random_rainbow_ms
@@ -440,7 +441,13 @@ end
 -- one list bar at (xpos, ypos)
 local function drawBar(tx, xpos, ypos)
     if tx == nil then return end
-    if tx.isSong or tx.isFolder then
+    if tx.isWasmSearch then
+        G.bars["bar"]:SetColor(SEARCH_BAR_COLOR)
+        G.bars["bar"]:DrawAtAnchor(xpos, ypos, "center")
+        G.bars["bar"]:SetColor(COL_WHITE)
+        drawSticker("folder", xpos, ypos)
+        drawBarTitle(tx, xpos + SONGLIST_TEXT_OFFSET_X, ypos + SONGLIST_TEXT_OFFSET_Y)
+    elseif tx.isSong or tx.isFolder then
         if tx.isSong and tx.vaultLocked then
             G.bars["vault_bar"]:DrawAtAnchor(xpos, ypos, "center")
             if G.bars[tx.vaultLockKey] then
@@ -798,7 +805,9 @@ function M.drawPanel()
             local ok, s = pcall(function() return THEME:GetSkinString("SONGSELECT_FOLDER_SONGS") end)
             G.folderSongsLabel = (ok and type(s) == "string" and s ~= "" and s:sub(1, 1) ~= "[") and s or "Songs"
         end
-        G.textStats:Draw(G.folderSongsLabel, cx, FOLDERINFO_COUNT_Y, nil, nil, 1, 1, FOLDERINFO_WIDTH, "top")
+        if not sel.isWasmSearch then
+            G.textStats:Draw(G.folderSongsLabel, cx, FOLDERINFO_COUNT_Y, nil, nil, 1, 1, FOLDERINFO_WIDTH, "top")
+        end
         G.textLarge:Draw(sel.folderCount, cx, FOLDERINFO_COUNT_Y + FOLDERINFO_COUNT_GAP, nil, nil, 1, 1, FOLDERINFO_WIDTH, "top")
     end
 

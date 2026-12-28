@@ -169,6 +169,7 @@ local function buildSlot(node, isSelected)
     slot.isSong, slot.isFolder = node.IsSong == true, node.IsFolder == true
     slot.isRandom, slot.isReturn = node.IsRandom == true, node.IsReturn == true
     slot.genre = node.Genre
+    slot.isWasmSearch = (node.Genre == "__WASM_SEARCH__")
     if slot.isSong or slot.isFolder then
         slot.boxColor    = node.BoxColor
         slot.vaultLocked = slot.isSong and G.unlocks.isVaultLocked(node) or false

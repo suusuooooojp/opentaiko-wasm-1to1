@@ -187,24 +187,6 @@ public static partial class Program {
 				}
 			};
 
-			// Hook on-demand chart & preview audio downloads (taiko.asia native song integration).
-			global::OpenTaiko.WasmHooks.EnsurePreviewAudioAsync = async (audioPath) => {
-				try {
-					return await TaikoAsiaEnsureAudio(audioPath);
-				} catch (Exception ex) {
-					Console.Error.WriteLine($"[OpenTaiko.Wasm] __taikoAsiaEnsureAudio error: {ex.Message}");
-					return false;
-				}
-			};
-			global::OpenTaiko.WasmHooks.EnsureChartReadyAsync = async (tjaPath) => {
-				try {
-					return await TaikoAsiaEnsureSong(tjaPath);
-				} catch (Exception ex) {
-					Console.Error.WriteLine($"[OpenTaiko.Wasm] __taikoAsiaEnsureSong error: {ex.Message}");
-					return false;
-				}
-			};
-
 			// Create WebGL2 context.
 			Console.WriteLine("[OpenTaiko.Wasm] Step 1: Creating WasmGLContext...");
 			_glContext = new WasmGLContext("#canvas");
@@ -406,6 +388,16 @@ public static partial class Program {
 			return cnt;
 		}
 		return "";
+	}
+
+	[JSExport]
+	public static bool ConsumeOpenSearchRequest() {
+		var stores = global::OpenTaiko.OpenTaiko.GlobalStores;
+		if (stores != null && stores.SharedStrings.TryGetValue("ss_wasm_open_search", out var flag) && flag == "1") {
+			stores.SharedStrings["ss_wasm_open_search"] = "0";
+			return true;
+		}
+		return false;
 	}
 
 	private static void EnsureRenderTarget(int w, int h) {

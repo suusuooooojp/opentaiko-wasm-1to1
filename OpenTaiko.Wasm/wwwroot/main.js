@@ -1478,7 +1478,14 @@ async function boot() {
             }
           }
           const url = `/api/taiko-asia/songs/${encodeURIComponent(song.id)}/main.${encodeURIComponent(ext)}`;
-          const r = await fetch(url);
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 20000);
+          let r;
+          try {
+            r = await fetch(url, { signal: ctrl.signal });
+          } finally {
+            clearTimeout(timer);
+          }
           if (!r.ok) {
             console.warn(`[taiko.asia] Audio fetch HTTP ${r.status}: ${song.id}`);
             return false;
@@ -1533,13 +1540,25 @@ async function boot() {
           }
           if (!tjaOk) {
             const url = `/api/taiko-asia/songs/${encodeURIComponent(song.id)}/main.tja`;
-            const r = await fetch(url);
+            const ctrl = new AbortController();
+            const timer = setTimeout(() => ctrl.abort(), 20000);
+            let r;
+            try {
+              r = await fetch(url, { signal: ctrl.signal });
+            } finally {
+              clearTimeout(timer);
+            }
             if (!r.ok) {
               console.warn(`[taiko.asia] TJA fetch HTTP ${r.status}: ${song.id}`);
               await audioPromise;
               return false;
             }
             const rawBytes = new Uint8Array(await r.arrayBuffer());
+            if (rawBytes.byteLength === 0) {
+              console.warn(`[taiko.asia] Empty TJA payload: ${song.id}`);
+              await audioPromise;
+              return false;
+            }
             const rawText = taikoAsiaDecodeTjaBytes(rawBytes);
             const normalized = taikoAsiaNormalizeTja(rawText, song, ext);
             const bytes = new TextEncoder().encode(normalized);
@@ -1694,15 +1713,20 @@ async function boot() {
       padHeld.clear();
     }
 
-    const songSearchBar = document.getElementById('song-search-bar');
+    const songSearchModal = document.getElementById('song-search-modal');
+    const songSearchForm = document.getElementById('song-search-form');
     const songSearchInput = document.getElementById('song-search-input');
     const songSearchCount = document.getElementById('song-search-count');
     const songSearchClear = document.getElementById('song-search-clear');
-    let lastSearchBarVisible = false;
+    const songSearchCancel = document.getElementById('song-search-cancel');
     let pendingSearchCountPoll = 0;
 
+    function isSongSearchModalOpen() {
+      return !!(songSearchModal && songSearchModal.classList.contains('open'));
+    }
+
     function isSongSearchFocused() {
-      return !!(songSearchInput && document.activeElement === songSearchInput);
+      return isSongSearchModalOpen() || !!(songSearchInput && document.activeElement === songSearchInput);
     }
 
     function updateSongSearchClearBtn() {
@@ -1710,90 +1734,85 @@ async function boot() {
       songSearchClear.classList.toggle('visible', songSearchInput.value.length > 0);
     }
 
+    function openSongSearchModal() {
+      if (!songSearchModal || !songSearchInput) return;
+      releaseAllInputs();
+      songSearchModal.classList.add('open');
+      if (songSearchCount) songSearchCount.textContent = '全曲から検索（Enterで決定 / Escでキャンセル）';
+      updateSongSearchClearBtn();
+      setTimeout(() => {
+        try {
+          songSearchInput.focus();
+          songSearchInput.select();
+        } catch {}
+      }, 20);
+    }
+
+    function closeSongSearchModal() {
+      if (!songSearchModal) return;
+      songSearchModal.classList.remove('open');
+      if (songSearchInput) songSearchInput.blur();
+      canvas.focus();
+    }
+
     function updateSongSearchBarLayout(visible) {
-      if (!songSearchBar) return;
-      if (visible !== lastSearchBarVisible) {
-        songSearchBar.classList.toggle('visible', visible);
-        lastSearchBarVisible = visible;
-        if (!visible && isSongSearchFocused()) {
-          songSearchInput.blur();
-          canvas.focus();
-        }
+      if (!visible && isSongSearchModalOpen()) {
+        closeSongSearchModal();
       }
-      if (!visible) return;
-      const rect = getRenderedGameRect();
-      if (rect.width <= 0 || rect.height <= 0) return;
-      const barH = Math.max(28, Math.round(rect.height * (66 / 1080)));
-      const headerTop = rect.top + rect.height * (27 / 1080);
-      const left = rect.left + rect.width * (430 / 1920);
-      const rightLimit = rect.left + rect.width * (930 / 1920);
-      const width = Math.max(180, Math.min(rect.width * (500 / 1920), rightLimit - left));
-      songSearchBar.style.top = `${Math.round(headerTop)}px`;
-      songSearchBar.style.left = `${Math.round(left)}px`;
-      songSearchBar.style.height = `${barH}px`;
-      songSearchBar.style.width = `${Math.round(width)}px`;
     }
 
     function triggerNativeSongSearch(query) {
       const q = String(query || '').trim();
       if (!q) {
-        if (songSearchCount) {
-          songSearchCount.textContent = '';
-          songSearchCount.classList.remove('visible');
-        }
+        closeSongSearchModal();
         return;
       }
       if (typeof prog.SearchSongs === 'function') {
         const res = prog.SearchSongs(q);
         console.log(`[search] query="${q}" -> ${res}`);
-        pendingSearchCountPoll = 15;
+        pendingSearchCountPoll = 20;
       }
-      if (songSearchInput) songSearchInput.blur();
-      canvas.focus();
+      closeSongSearchModal();
     }
 
-    if (songSearchBar && songSearchInput) {
-      songSearchBar.addEventListener('submit', (e) => {
+    if (songSearchForm && songSearchInput) {
+      songSearchForm.addEventListener('submit', (e) => {
         e.preventDefault();
         triggerNativeSongSearch(songSearchInput.value);
       });
       songSearchInput.addEventListener('input', () => {
         updateSongSearchClearBtn();
-        if (!songSearchInput.value.trim() && songSearchCount) {
-          songSearchCount.textContent = '';
-          songSearchCount.classList.remove('visible');
-        }
       });
       songSearchInput.addEventListener('keydown', (e) => {
         e.stopPropagation();
         if (e.isComposing) return;
         if (e.key === 'Escape') {
           e.preventDefault();
-          songSearchInput.blur();
-          canvas.focus();
+          closeSongSearchModal();
         }
       });
       songSearchInput.addEventListener('keyup', (e) => {
         e.stopPropagation();
       });
-      songSearchInput.addEventListener('focus', () => {
-        releaseAllInputs();
-      });
       if (songSearchClear) {
         songSearchClear.addEventListener('click', () => {
           songSearchInput.value = '';
           updateSongSearchClearBtn();
-          if (songSearchCount) {
-            songSearchCount.textContent = '';
-            songSearchCount.classList.remove('visible');
-          }
           songSearchInput.focus();
+        });
+      }
+      if (songSearchCancel) {
+        songSearchCancel.addEventListener('click', () => closeSongSearchModal());
+      }
+      if (songSearchModal) {
+        songSearchModal.addEventListener('click', (e) => {
+          if (e.target === songSearchModal) closeSongSearchModal();
         });
       }
     }
 
     function isModalOpen() {
-      return !!(skinModal && skinModal.classList.contains('open'));
+      return !!(skinModal && skinModal.classList.contains('open')) || isSongSearchModalOpen();
     }
 
     window.addEventListener('keydown', (e) => {
@@ -1970,6 +1989,9 @@ async function boot() {
       initResult,
       getFrameCount: () => prog.GetFrameCount(),
       getCurrentStage: () => prog.GetCurrentStage(),
+      getCurrentStageName: () => (typeof prog.GetCurrentStageName === 'function' ? prog.GetCurrentStageName() : ''),
+      searchSongs: (q) => (typeof prog.SearchSongs === 'function' ? prog.SearchSongs(String(q || '')) : 'ERR:MISSING'),
+      openSearchModal: () => openSongSearchModal(),
       getRenderedGameRect,
       getAssetStats: () => streamer ? streamer.getStats() : null,
       getAudioStats: () => globalThis.opentaikoAudio ? globalThis.opentaikoAudio.getStats() : null,
@@ -2031,6 +2053,9 @@ async function boot() {
         || stageName === 'training_song_select'
         || stageName === 'ai_battle_song_select';
       updateSongSearchBarLayout(inSongSelect);
+      if (inSongSelect && typeof prog.ConsumeOpenSearchRequest === 'function' && prog.ConsumeOpenSearchRequest()) {
+        openSongSearchModal();
+      }
       if (pendingSearchCountPoll > 0 && typeof prog.GetLastSearchCount === 'function') {
         const cntStr = prog.GetLastSearchCount();
         if (cntStr !== '') {

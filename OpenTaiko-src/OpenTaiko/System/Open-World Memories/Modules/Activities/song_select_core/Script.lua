@@ -548,7 +548,27 @@ function afterSongEnum()
     lsls:SetMandatoryDifficultyList({0, 1, 2, 3, 4})   -- Easy..Edit
     lsls.MandatoryDifficultyMatchAll = false           -- OR: at least one listed difficulty
     G.songList       = RequestSongList(lsls)
-    Featured.insertAll()   -- before the first folder; cursor stays on that folder
+    local featuredAt = Featured.insertAll()   -- before the first folder; cursor stays on that folder
+    do
+        local root = G.songList:GetRoot()
+        if root ~= nil then
+            local function findFirstSong(n)
+                for i = 0, n.ChildrenCount - 1 do
+                    local ch = n:Child(i)
+                    if ch.IsSong then return ch end
+                    if ch.IsFolder then
+                        local hit = findFirstSong(ch)
+                        if hit ~= nil then return hit end
+                    end
+                end
+                return nil
+            end
+            local seed = findFirstSong(root)
+            if seed ~= nil then
+                G.songList:InsertVirtualFolder(root, featuredAt or 0, { seed }, "曲をさがす", "__WASM_SEARCH__")
+            end
+        end
+    end
     G.originalOrders = {}
     Sort.applySort()
     Nav.refreshPage()

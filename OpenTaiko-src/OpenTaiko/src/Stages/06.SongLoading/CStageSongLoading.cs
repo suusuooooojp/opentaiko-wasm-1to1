@@ -447,16 +447,31 @@ internal class CStageSongLoading : CStage {
 
 			case CStage.EPhase.SongLoading_WaitToLoadWAVFile: {
 					if (this.ctWait.CurrentValue > 260) {
-						// Start loading all WAVs on a background thread (BASS is thread-safe).
 						var tja  = OpenTaiko.TJA;
 						var wcts = _loadCts!;
-						_wavLoadTask = Task.Run(() => {
+						if (OperatingSystem.IsBrowser()) {
+							// Single-threaded WASM: avoid Task.Run when calling JS interop audio preload.
 							foreach (var cwav in tja!.listWAV.Values) {
 								if (wcts.Token.IsCancellationRequested) break;
-								if (cwav.listThisWAVUseChannelNumberSet.Count > 0)
-									tja.tWAVLoad(cwav);
+								if (cwav.listThisWAVUseChannelNumberSet.Count > 0) {
+									try {
+										tja.tWAVLoad(cwav);
+									} catch (Exception ex) {
+										Trace.TraceWarning("WAV load skipped in WASM ({0}): {1}", cwav.strFileName, ex.Message);
+									}
+								}
 							}
-						}, wcts.Token);
+							_wavLoadTask = Task.CompletedTask;
+						} else {
+							// Start loading all WAVs on a background thread (BASS is thread-safe).
+							_wavLoadTask = Task.Run(() => {
+								foreach (var cwav in tja!.listWAV.Values) {
+									if (wcts.Token.IsCancellationRequested) break;
+									if (cwav.listThisWAVUseChannelNumberSet.Count > 0)
+										tja.tWAVLoad(cwav);
+								}
+							}, wcts.Token);
+						}
 						base.ePhaseID = CStage.EPhase.SongLoading_LoadWAVFile;
 					}
 					return (int)ESongLoadingScreenReturnValue.Continue;
@@ -580,7 +595,7 @@ internal class CStageSongLoading : CStage {
 					// BGA load + FastRender warm-up are synchronous + heavy; run them non-blocking on the budgeted
 					// finalize queue so they don't freeze the load frame. They complete during the BGM lead-in wait
 					// below, so they're ready by the time gameplay starts (the BGA/render just pops in when ready).
-					if (OpenTaiko.ConfigIni.bEnableAVI)
+					if (OpenTaiko.ConfigIni.bEnableAVI && !OperatingSystem.IsBrowser())
 						Game.AsyncActions.Enqueue(() => OpenTaiko.TJA!.tAVILoad());
 
 					TimeSpan span = (TimeSpan)(DateTime.Now - timeBeginLoad);
