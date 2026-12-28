@@ -258,13 +258,22 @@ local function buildSelInfo(node)
         cur = cur.Parent
     end
     if sel.isFolder then
-        sel.vaultFolder = G.unlocks.isVaultFolder(node)
-        sel.folderName = node.Title
-        sel.folderColor = brightenedFill(node.BoxColor)
-        sel.folderLines = {}
-        for line in (node.BoxText or ""):gmatch("[^\n]+") do sel.folderLines[#sel.folderLines + 1] = line end
-        local open, total = folderCounts(node)
-        sel.folderCount = string.format("%d / %d", open, total)
+        if node.Genre == "__WASM_SEARCH__" then
+            sel.isWasmSearch = true
+            sel.vaultFolder = false
+            sel.folderName = "曲をさがす"
+            sel.folderColor = COLOR:CreateColorFromHex("ff9f1c")
+            sel.folderLines = { "曲名・サブタイトルから", "全曲をまとめて検索" }
+            sel.folderCount = "Enterで検索"
+        else
+            sel.vaultFolder = G.unlocks.isVaultFolder(node)
+            sel.folderName = node.Title
+            sel.folderColor = brightenedFill(node.BoxColor)
+            sel.folderLines = {}
+            for line in (node.BoxText or ""):gmatch("[^\n]+") do sel.folderLines[#sel.folderLines + 1] = line end
+            local open, total = folderCounts(node)
+            sel.folderCount = string.format("%d / %d", open, total)
+        end
     end
     if not sel.isSong then return sel end
     sel.hi = G.unlocks.effectiveHiddenIndex(node)
@@ -439,6 +448,11 @@ local function handleDecideSongSelect(Sort)
     local ssn = G.songList:GetSelectedSongNode()
 
     if ssn.IsFolder == true then
+        if ssn.Genre == "__WASM_SEARCH__" then
+            SHARED:SetSharedString("ss_wasm_open_search", "1")
+            G.sounds.Decide:Play()
+            return nil
+        end
         -- Block opening a locked vault folder (same feedback as a locked song)
         if G.unlocks ~= nil and G.unlocks.isVaultFolder(ssn) then
             G.unlocks.onDecideVaultFolder(G.highlightedPlayer, ssn)

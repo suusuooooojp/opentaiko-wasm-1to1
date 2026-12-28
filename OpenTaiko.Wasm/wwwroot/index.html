@@ -313,6 +313,28 @@
       text-shadow: -1px -1px 0 #5a1504, 1px -1px 0 #5a1504, -1px 1px 0 #5a1504, 1px 1px 0 #5a1504;
     }
     #song-search-btn:hover, #song-search-cancel:hover { filter: brightness(1.06); }
+    #song-search-toast {
+      position: fixed;
+      top: 56px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 35;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+      padding: 8px 18px;
+      border-radius: 999px;
+      border: 2px solid #fff;
+      background: rgba(42, 24, 5, 0.9);
+      color: #fff;
+      font-family: 'OTRounded', system-ui, sans-serif;
+      font-size: 14px;
+      font-weight: 700;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+      white-space: nowrap;
+    }
+    #song-search-toast.visible { opacity: 1; }
+    #song-search-toast.empty { background: rgba(120, 28, 18, 0.92); }
 
   </style>
 </head>
@@ -333,6 +355,8 @@
 
     </div>
   </div>
+
+  <div id="song-search-toast" role="status" aria-live="polite"></div>
 
   <div id="song-search-modal" role="dialog" aria-modal="true" aria-labelledby="song-search-title">
     <form id="song-search-form" autocomplete="off" role="search">

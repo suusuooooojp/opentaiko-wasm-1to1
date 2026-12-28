@@ -1719,7 +1719,21 @@ async function boot() {
     const songSearchCount = document.getElementById('song-search-count');
     const songSearchClear = document.getElementById('song-search-clear');
     const songSearchCancel = document.getElementById('song-search-cancel');
+    const songSearchToast = document.getElementById('song-search-toast');
     let pendingSearchCountPoll = 0;
+    let lastSearchQuery = '';
+    let searchToastTimer = null;
+
+    function showSongSearchToast(text, isEmpty = false) {
+      if (!songSearchToast) return;
+      songSearchToast.textContent = text;
+      songSearchToast.classList.toggle('empty', !!isEmpty);
+      songSearchToast.classList.add('visible');
+      if (searchToastTimer) clearTimeout(searchToastTimer);
+      searchToastTimer = setTimeout(() => {
+        songSearchToast.classList.remove('visible');
+      }, 3000);
+    }
 
     function isSongSearchModalOpen() {
       return !!(songSearchModal && songSearchModal.classList.contains('open'));
@@ -1767,10 +1781,11 @@ async function boot() {
         closeSongSearchModal();
         return;
       }
+      lastSearchQuery = q;
       if (typeof prog.SearchSongs === 'function') {
         const res = prog.SearchSongs(q);
         console.log(`[search] query="${q}" -> ${res}`);
-        pendingSearchCountPoll = 20;
+        pendingSearchCountPoll = 120;
       }
       closeSongSearchModal();
     }
@@ -2060,9 +2075,15 @@ async function boot() {
         const cntStr = prog.GetLastSearchCount();
         if (cntStr !== '') {
           pendingSearchCountPoll = 0;
+          const cnt = Number(cntStr);
           if (songSearchCount) {
             songSearchCount.textContent = `${cntStr}曲`;
             songSearchCount.classList.add('visible');
+          }
+          if (Number.isFinite(cnt) && cnt > 0) {
+            showSongSearchToast(`「${lastSearchQuery}」の検索結果: ${cnt}曲`, false);
+          } else {
+            showSongSearchToast(`「${lastSearchQuery}」に一致する曲が見つかりませんでした`, true);
           }
         } else {
           pendingSearchCountPoll--;

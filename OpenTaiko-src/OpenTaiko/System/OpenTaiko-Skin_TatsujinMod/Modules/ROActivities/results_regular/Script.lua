@@ -277,12 +277,35 @@ local function drawGauge(p, pos, shift, ui)
     local normal = gtype == 0
     local n = shift + 1
 
+    local slant = G.slant or 0
+    local slantYRef = G.slant_y_ref or 52
+    local function partSlanted(t, dx, dy, rx0, ry0, rw, rh, scx, scy)
+        if t == nil or rw <= 0 or rh <= 0 then return end
+        if slant == 0 then
+            part(t, dx, dy, rx0, ry0, rw, rh, scx, scy)
+            return
+        end
+        scx = scx or 1
+        local tw = t.Width or boxW
+        local stripH = 2
+        for off = 0, rh - 1, stripH do
+            local sh = math.min(stripH, rh - off)
+            local ry = ry0 + off
+            local sdx = math.floor(slant * (slantYRef - (ry + sh * 0.5)) + 0.5)
+            local xStart = (rx0 > 0) and math.max(0, rx0 + sdx) or 0
+            local xEnd = math.min(tw, rx0 + rw + sdx)
+            if xEnd > xStart then
+                part(t, dx + math.floor(scx * (xStart - rx0)), dy + off, xStart, ry, xEnd - xStart, sh, scx, scy)
+            end
+        end
+    end
+
     part(tex.gaugeBase[n], x, y, box[1], box[2], boxW, box[4], sx, 1)
 
     local norma2 = norma - 2
     local texStart = math.floor(boxW * norma2 / 100)
     if normal then
-        part(tex.gaugeClearBase, x + math.floor(sx * texStart), y, box[1] + texStart, box[2], math.floor(boxW * (100 - norma2) / 100), box[4], sx, 1)
+        partSlanted(tex.gaugeClearBase, x + math.floor(sx * texStart), y, box[1] + texStart, box[2], math.floor(boxW * (100 - norma2) / 100), box[4], sx, 1)
     end
 
     local closestTwo = math.floor(math.floor(percent / 2) * (boxW / 50))
@@ -290,11 +313,11 @@ local function drawGauge(p, pos, shift, ui)
     local rainbowFrames = tex.rainbow
     local isRainbow = #rainbowFrames > 0 and percent >= 100 and normal
     if not isRainbow then
-        part(tex.gauge[n], x, y, box[1], box[2], math.min(closestTwo, closestNorma), box[4], sx, 1)
+        partSlanted(tex.gauge[n], x, y, box[1], box[2], math.min(closestTwo, closestNorma), box[4], sx, 1)
     end
     if normal and percent >= norma then
         if not isRainbow then
-            part(tex.gaugeClear, x + math.floor(sx * texStart), y, box[1] + texStart, box[2], closestTwo - closestNorma, box[4], sx, 1)
+            partSlanted(tex.gaugeClear, x + math.floor(sx * texStart), y, box[1] + texStart, box[2], closestTwo - closestNorma, box[4], sx, 1)
         end
         if #rainbowFrames > 0 and percent >= 100 then
             local f = rainbowFrames[(math.floor(math.max(0, clock - times.rainbow) / GAUGE.rainbow_frame) % #rainbowFrames) + 1]
@@ -306,7 +329,7 @@ local function drawGauge(p, pos, shift, ui)
     end
 
     if gtype == 2 then
-        part(tex.killzone, x, y, box[1], box[2], math.floor(boxW * kz / 100), box[4], sx, 1)
+        partSlanted(tex.killzone, x, y, box[1], box[2], math.floor(boxW * kz / 100), box[4], sx, 1)
     end
 
     -- the clear mark: lit once the gauge clears (normal), or while it is in danger (hard, extreme)

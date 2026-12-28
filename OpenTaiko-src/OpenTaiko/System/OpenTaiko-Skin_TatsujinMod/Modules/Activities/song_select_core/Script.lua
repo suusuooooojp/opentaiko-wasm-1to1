@@ -730,7 +730,8 @@ function update(ts)
         end
     elseif not isSortDialogActive and G.songList ~= nil then
         local savWasm = GetSaveFile(G.highlightedPlayer)
-        if savWasm ~= nil and math.floor(savWasm:GetGlobalCounter("ss_wasm_search_root") + 0.5) == 1 then
+        if SHARED:GetSharedString("ss_wasm_search_pending") == "1"
+            or (savWasm ~= nil and math.floor(savWasm:GetGlobalCounter("ss_wasm_search_root") + 0.5) == 1) then
             Search.checkSearchReady()
         end
     end

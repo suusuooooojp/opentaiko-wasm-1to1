@@ -360,20 +360,26 @@ public static partial class Program {
 	[JSExport]
 	public static string SearchSongs(string query) {
 		try {
-			var sf = global::OpenTaiko.OpenTaiko.SaveFileInstances?[0];
-			if (sf == null) return "ERR:NO_SAVEFILE";
 			var stores = global::OpenTaiko.OpenTaiko.GlobalStores;
 			if (stores == null) return "ERR:NO_STORES";
 			stores.SharedStrings["ss_title"] = query ?? "";
 			stores.SharedStrings["ss_subtitle"] = "";
 			stores.SharedStrings["ss_charter"] = "";
 			stores.SharedStrings["ss_wasm_search_count"] = "";
-			sf.tSetGlobalCounter("ss_diff", -1);
-			sf.tSetGlobalCounter("ss_levelFrom", -1);
-			sf.tSetGlobalCounter("ss_levelTo", -1);
-			sf.tSetGlobalCounter("ss_levelToOE", 0);
-			sf.tSetGlobalCounter("ss_wasm_search_root", 1);
-			sf.tSetGlobalCounter("ss_search_ready", 1);
+			stores.SharedStrings["ss_wasm_search_pending"] = "1";
+			try {
+				var sf = global::OpenTaiko.OpenTaiko.SaveFileInstances?[0];
+				if (sf != null) {
+					sf.tSetGlobalCounter("ss_diff", -1);
+					sf.tSetGlobalCounter("ss_levelFrom", -1);
+					sf.tSetGlobalCounter("ss_levelTo", -1);
+					sf.tSetGlobalCounter("ss_levelToOE", 0);
+					sf.tSetGlobalCounter("ss_wasm_search_root", 1);
+					sf.tSetGlobalCounter("ss_search_ready", 1);
+				}
+			} catch (Exception ex2) {
+				Console.Error.WriteLine($"[OpenTaiko.Wasm] SearchSongs counter warn: {ex2.Message}");
+			}
 			return "OK";
 		} catch (Exception ex) {
 			Console.Error.WriteLine($"[OpenTaiko.Wasm] SearchSongs failed: {ex}");

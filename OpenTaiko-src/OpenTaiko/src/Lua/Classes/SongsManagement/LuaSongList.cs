@@ -1,4 +1,4 @@
-﻿using NLua;
+using NLua;
 
 namespace OpenTaiko {
 	internal class LuaSongList {
@@ -486,6 +486,89 @@ namespace OpenTaiko {
 			virtualFolder.Opened = true;
 			_currentNode = virtualFolder.Child(0);
 			_currentPage = _currentNode!.Siblings;   // = virtualFolder.Children directly
+			return true;
+		}
+
+		/// <summary>
+		/// Searches all songs under <see cref="_root"/> by query text across all localized titles/subtitles,
+		/// alternative titles/subtitles, charter/maker, and genre using Unicode NFKC + case-insensitive matching.
+		/// Space-separated tokens (ASCII or full-width) are matched with AND semantics.
+		/// </summary>
+		public List<LuaSongNode> SearchSongsByText(string? query) {
+			var results = new List<LuaSongNode>();
+			if (_root == null) return results;
+
+			static string Norm(string? s) {
+				if (string.IsNullOrEmpty(s)) return "";
+				return s.Normalize(System.Text.NormalizationForm.FormKC).ToLowerInvariant();
+			}
+
+			string qNorm = Norm(query).Trim();
+			string[] tokens = qNorm.Length == 0
+				? Array.Empty<string>()
+				: qNorm.Split(new[] { ' ', '\t', '\u3000', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+
+			var seen = new HashSet<string>(StringComparer.Ordinal);
+
+			void Walk(LuaSongNode folder) {
+				for (int i = 0; i < folder.ChildrenCount; i++) {
+					var node = folder.Child(i);
+					if (node == null) continue;
+					if (node.IsFolder) {
+						if (node.Genre == "__WASM_SEARCH__") continue;
+						Walk(node);
+					} else if (node.IsSong) {
+						var internalNode = node.InternalNode;
+						bool matched = tokens.Length == 0;
+						if (!matched) {
+							var sb = new System.Text.StringBuilder(128);
+							if (internalNode != null) {
+								foreach (var s in internalNode.ldTitle.GetAllStrings()) { sb.Append(s); sb.Append('\n'); }
+								foreach (var s in internalNode.ldSubtitle.GetAllStrings()) { sb.Append(s); sb.Append('\n'); }
+								if (!string.IsNullOrEmpty(internalNode.strMaker)) { sb.Append(internalNode.strMaker); sb.Append('\n'); }
+								if (!string.IsNullOrEmpty(internalNode.songGenre)) { sb.Append(internalNode.songGenre); sb.Append('\n'); }
+								if (internalNode.customMetadataGScope.TryGetValue(".ALTERNATIVETITLE", out var altT) && !string.IsNullOrEmpty(altT)) {
+									sb.Append(altT); sb.Append('\n');
+								}
+								if (internalNode.customMetadataGScope.TryGetValue(".ALTERNATIVESUBTITLE", out var altS) && !string.IsNullOrEmpty(altS)) {
+									sb.Append(altS); sb.Append('\n');
+								}
+							} else {
+								sb.Append(node.Title ?? ""); sb.Append('\n');
+								sb.Append(node.Subtitle ?? ""); sb.Append('\n');
+								sb.Append(node.Genre ?? ""); sb.Append('\n');
+							}
+							string haystack = Norm(sb.ToString());
+							matched = true;
+							foreach (var tok in tokens) {
+								if (!haystack.Contains(tok, StringComparison.Ordinal)) {
+									matched = false;
+									break;
+								}
+							}
+						}
+						if (matched) {
+							string key = (node.Title ?? "") + "\0" + (node.Subtitle ?? "");
+							if (key == "\0") key = node.UniqueId ?? i.ToString();
+							if (seen.Add(key)) results.Add(node);
+						}
+					}
+				}
+			}
+
+			Walk(_root);
+			Console.WriteLine($"[search] SearchSongsByText('{query ?? ""}') -> {results.Count} hits");
+			return results;
+		}
+
+		/// <summary>Opens a virtual folder populated directly from a C# <see cref="List{LuaSongNode}"/>.</summary>
+		public bool OpenVirtualFolderFromList(LuaSongNode? baseFolder, List<LuaSongNode>? songs, string title) {
+			if (songs == null || songs.Count == 0) return false;
+			var virtualFolder = BuildVirtualFolder(baseFolder ?? _root, songs, title, null);
+			_preVirtualFolderNode = _currentNode;
+			virtualFolder.Opened = true;
+			_currentNode = virtualFolder.Child(0);
+			_currentPage = _currentNode!.Siblings;
 			return true;
 		}
 
