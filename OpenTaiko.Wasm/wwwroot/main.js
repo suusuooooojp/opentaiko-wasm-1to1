@@ -1508,13 +1508,41 @@ async function boot() {
       }
     };
 
+    function taikoAsiaHasChartNotes(rawText) {
+      if (!rawText) return false;
+      const lines = String(rawText).split(/\r?\n/);
+      let inStart = false;
+      for (const raw of lines) {
+        const line = raw.replace(/\/\/.*$/, '').trim();
+        if (!line) continue;
+        const upper = line.toUpperCase();
+        if (upper.startsWith('#START')) { inStart = true; continue; }
+        if (upper.startsWith('#END')) { inStart = false; continue; }
+        if (inStart && !line.startsWith('#') && /[0-9A-Za-z,]/.test(line)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function taikoAsiaShowToast(msg, isError = false) {
+      try {
+        if (typeof showSongSearchToast === 'function') {
+          showSongSearchToast(msg, isError);
+        }
+      } catch {}
+    }
+
     globalThis.__taikoAsiaEnsureSong = async (tjaPath) => {
       try {
         if (!tjaPath) return false;
         const shortId = taikoAsiaExtractShortId(tjaPath);
-        if (!shortId) return false;
+        if (!shortId) return true; // Non-taiko.asia (bundled) song: already local
         const song = taikoAsiaByShortId.get(shortId);
-        if (!song) return false;
+        if (!song) {
+          console.warn(`[taiko.asia] Unknown shortId '${shortId}' for path: ${tjaPath}`);
+          return false;
+        }
         if (taikoAsiaSongInFlight.has(shortId)) {
           return await taikoAsiaSongInFlight.get(shortId);
         }
@@ -1525,21 +1553,44 @@ async function boot() {
 
           const audioPromise = globalThis.__taikoAsiaEnsureAudio(audioPath);
 
-          let tjaOk = taikoAsiaHydratedCharts.has(shortId);
+          let tjaOk = false;
+          if (taikoAsiaHydratedCharts.has(shortId)) {
+            try {
+              const st = Module.FS.analyzePath(tjaPath);
+              if (st.exists && Module.FS.stat(tjaPath).size > 0) {
+                const existing = taikoAsiaDecodeTjaBytes(Module.FS.readFile(tjaPath));
+                if (taikoAsiaHasChartNotes(existing)) {
+                  tjaOk = true;
+                } else {
+                  console.warn(`[taiko.asia] Existing MEMFS chart looks empty/stub, re-fetching: ${song.id}`);
+                  taikoAsiaHydratedCharts.delete(shortId);
+                }
+              }
+            } catch {}
+          }
+
           if (!tjaOk) {
             const cachedTja = await taikoAsiaIdbGet(`taiko-asia:tja:${shortId}`);
             if (cachedTja) {
               const rawBytes = cachedTja instanceof Uint8Array ? cachedTja : new Uint8Array(cachedTja);
               if (rawBytes.byteLength > 0) {
-                const bytes = taikoAsiaEnsureUtf8BomBytes(rawBytes);
-                taikoAsiaWriteToAllDirs(shortId, 'main.tja', bytes, tjaPath);
-                taikoAsiaHydratedCharts.add(shortId);
-                tjaOk = true;
+                const rawText = taikoAsiaDecodeTjaBytes(rawBytes);
+                if (taikoAsiaHasChartNotes(rawText)) {
+                  const bytes = taikoAsiaEnsureUtf8BomBytes(rawBytes);
+                  taikoAsiaWriteToAllDirs(shortId, 'main.tja', bytes, tjaPath);
+                  taikoAsiaHydratedCharts.add(shortId);
+                  tjaOk = true;
+                  console.log(`[taiko.asia] Loaded chart from IDB cache: ${song.id} (${bytes.byteLength} bytes)`);
+                } else {
+                  console.warn(`[taiko.asia] Ignoring empty/stub cached TJA: ${song.id}`);
+                }
               }
             }
           }
+
           if (!tjaOk) {
             const url = `/api/taiko-asia/songs/${encodeURIComponent(song.id)}/main.tja`;
+            console.log(`[taiko.asia] Fetching chart: ${url}`);
             const ctrl = new AbortController();
             const timer = setTimeout(() => ctrl.abort(), 20000);
             let r;
@@ -1550,25 +1601,38 @@ async function boot() {
             }
             if (!r.ok) {
               console.warn(`[taiko.asia] TJA fetch HTTP ${r.status}: ${song.id}`);
+              taikoAsiaShowToast(`譜面の取得に失敗しました (HTTP ${r.status})`, true);
               await audioPromise;
               return false;
             }
             const rawBytes = new Uint8Array(await r.arrayBuffer());
             if (rawBytes.byteLength === 0) {
               console.warn(`[taiko.asia] Empty TJA payload: ${song.id}`);
+              taikoAsiaShowToast('譜面データが空のため読み込めません', true);
               await audioPromise;
               return false;
             }
             const rawText = taikoAsiaDecodeTjaBytes(rawBytes);
+            if (!taikoAsiaHasChartNotes(rawText)) {
+              console.warn(`[taiko.asia] Downloaded TJA contains no chart notes: ${song.id}`);
+              taikoAsiaShowToast('譜面にノーツが見つかりませんでした', true);
+              await audioPromise;
+              return false;
+            }
             const normalized = taikoAsiaNormalizeTja(rawText, song, ext);
             const bytes = new TextEncoder().encode(normalized);
             taikoAsiaWriteToAllDirs(shortId, 'main.tja', bytes, tjaPath);
             taikoAsiaHydratedCharts.add(shortId);
             taikoAsiaIdbPut(`taiko-asia:tja:${shortId}`, bytes);
+            console.log(`[taiko.asia] Hydrated chart: ${song.id} (${bytes.byteLength} bytes)`);
             tjaOk = true;
           }
+
           const audOk = await audioPromise;
-          if (!audOk) console.warn(`[taiko.asia] Audio unavailable for ${song.id}, continuing with chart`);
+          if (!audOk) {
+            console.warn(`[taiko.asia] Audio unavailable for ${song.id}, continuing with chart`);
+            taikoAsiaShowToast('音源の取得に失敗しました（譜面のみ再生）', true);
+          }
           return tjaOk;
         })();
         taikoAsiaSongInFlight.set(shortId, task);
@@ -1579,6 +1643,7 @@ async function boot() {
         }
       } catch (e) {
         console.warn('[taiko.asia] __taikoAsiaEnsureSong error:', e);
+        taikoAsiaShowToast('楽曲のダウンロードに失敗しました', true);
         return false;
       }
     };

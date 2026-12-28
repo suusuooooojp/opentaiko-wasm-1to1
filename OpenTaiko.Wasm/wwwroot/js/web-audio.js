@@ -84,6 +84,10 @@ globalThis.opentaikoAudio = {
 
   preloadSound(key, bytes) {
     if (!this.ctx || !bytes) return;
+    if (bytes.byteLength === 0) {
+      console.warn(`[WebAudio] Skipping empty audio buffer: ${key}`);
+      return;
+    }
     if (this.buffers.has(key) || this.pending.has(key)) return;
     const copy = bytes.slice().buffer;
     const p = this.ctx.decodeAudioData(copy).then((buf) => {
@@ -97,11 +101,13 @@ globalThis.opentaikoAudio = {
         }
       }
       return buf;
-    }).catch(() => {
+    }).catch((err) => {
       this.pending.delete(key);
       this.stats.failed++;
+      console.warn(`[WebAudio] decodeAudioData failed for ${key} (${bytes.byteLength} bytes):`, err);
       for (const [vid, v] of Array.from(this.voices.entries())) {
         if (v.key === key && v.isPending) {
+          console.warn(`[WebAudio] Dropping pending voice ${vid} due to decode failure: ${key}`);
           this.voices.delete(vid);
         }
       }

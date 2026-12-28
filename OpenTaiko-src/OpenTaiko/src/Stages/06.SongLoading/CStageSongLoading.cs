@@ -362,12 +362,22 @@ internal class CStageSongLoading : CStage {
 						var capturedStr = str;
 						var capturedDiffs = chosenDiffs;
 						async Task LoadAfterDownloadAsync() {
-							await WasmHooks.EnsureChartReadyAsync!(capturedStr);
+							bool isTaikoAsia = capturedStr.Contains("/ta-", StringComparison.Ordinal) || capturedStr.Contains("\\ta-", StringComparison.Ordinal);
+							bool ready = await WasmHooks.EnsureChartReadyAsync!(capturedStr);
 							cts.Token.ThrowIfCancellationRequested();
+							if (isTaikoAsia && !ready) {
+								Trace.TraceError("[SongLoading] taiko.asia chart download failed, aborting stub load: {0}", capturedStr);
+								throw new InvalidOperationException($"Failed to download taiko.asia chart: {capturedStr}");
+							}
 							for (int i = 0; i < playerCount; i++) {
 								cts.Token.ThrowIfCancellationRequested();
 								captured[i] = new CTja(capturedStr, compat, (Difficulty)capturedDiffs[i], i, loadChart: true,
 									sessionSheet: i == 0 ? watchedSheet : null);
+							}
+							var first = captured[0];
+							if (first != null) {
+								Trace.TraceInformation("[SongLoading] Loaded chart: {0} (chips={1}, wavs={2}, diff={3})",
+									capturedStr, first.listChip?.Count ?? 0, first.listWAV?.Count ?? 0, (Difficulty)capturedDiffs[0]);
 							}
 						}
 						_dtxLoadTask = LoadAfterDownloadAsync();
