@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using System.Diagnostics;
 using System.Globalization;
 using Microsoft.Data.Sqlite;
@@ -168,7 +168,7 @@ internal class DBSaves {
 			sf.data.AIBattleModePlaycount = (int)(Int64)reader["AIBattleModePlaycount"];
 			sf.data.AIBattleModeWins = (int)(Int64)reader["AIBattleModeWins"];
 			sf.data.TitleId = Convert.ToString(reader["PlayerNameplateId"], CultureInfo.InvariantCulture) ?? "";
-			sf.data.SelectedHitsounds = reader["SelectedHitsounds"] as string ?? "Taiko";
+			sf.data.SelectedHitsounds = reader["SelectedHitsounds"] as string ?? "Nijiiro (Akira)";
 			sf.tInitSaveFile();
 			sf.tLoadUnlockables();
 			OpenTaiko.Databases?.DBNameplateUnlockables?.tResolveNameplate(sf.data);

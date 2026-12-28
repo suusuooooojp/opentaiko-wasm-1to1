@@ -1,4 +1,4 @@
-﻿using Newtonsoft.Json;
+using Newtonsoft.Json;
 
 namespace OpenTaiko;
 
@@ -26,6 +26,7 @@ class CHitSounds {
 		adlib[player] = fileExtension("Adlib");
 		clap[player] = fileExtension("clap");
 
+		Console.WriteLine($"[HitSounds] P{player + 1}: idx={id} folder='{GetFolderName(id)}' don='{don[player]}' ka='{ka[player]}'");
 		return true;
 	}
 
@@ -52,12 +53,18 @@ class CHitSounds {
 	}
 
 	/// <summary>Returns the index of the hitsound set whose folder name matches (case-insensitive),
-	/// or 0 as a fallback if not found.</summary>
+	/// preferring standard Taiko arcade packs as fallback instead of unsorted index 0.</summary>
 	public int GetIndexByFolderName(string folderName) {
-		if (data == null) return 0;
+		if (data == null || data.Length == 0) return 0;
 		for (int i = 0; i < data.Length; i++) {
 			if (string.Equals(GetFolderName(i), folderName, StringComparison.OrdinalIgnoreCase))
 				return i;
+		}
+		foreach (var preferred in new[] { "Nijiiro (Akira)", "Taiko no Tatsujin", "Old Taiko", "Taiko" }) {
+			for (int i = 0; i < data.Length; i++) {
+				if (string.Equals(GetFolderName(i), preferred, StringComparison.OrdinalIgnoreCase))
+					return i;
+			}
 		}
 		return 0;
 	}
@@ -90,6 +97,7 @@ class CHitSounds {
 
 	private void tLoadFile(string path) {
 		string[] directories = OpenTaiko.GetMergedDirectories(path);
+		Array.Sort(directories, StringComparer.OrdinalIgnoreCase);
 		data = new HitSoundsData[directories.Length];
 		names = new CLocalizationData[data.Length];
 

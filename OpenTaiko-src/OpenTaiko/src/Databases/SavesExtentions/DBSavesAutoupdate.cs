@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -130,7 +130,7 @@ namespace OpenTaiko {
 		private static void AddSelectedHitsoundsColumn(SqliteConnection connection) {
 			using var transaction = connection.BeginTransaction();
 			if (ColumnType(connection, transaction, "saves", "SelectedHitsounds") == null)
-				Execute(connection, transaction, "ALTER TABLE saves ADD COLUMN SelectedHitsounds TEXT NOT NULL DEFAULT 'Taiko';");
+				Execute(connection, transaction, "ALTER TABLE saves ADD COLUMN SelectedHitsounds TEXT NOT NULL DEFAULT 'Nijiiro (Akira)';");
 			SetDBVersion(connection, "v0.6.1.0", transaction);
 			transaction.Commit();
 		}
